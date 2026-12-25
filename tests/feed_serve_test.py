@@ -273,6 +273,26 @@ class ServeTest(unittest.TestCase):
         self.assertLessEqual(len(got), 4)
         self.assertTrue(all(state(d) == "working" for _, d in got))
 
+    def test_a_rename_waits_for_the_period(self):
+        # Only a session coming, going, or changing state or question is pushed; a new name
+        # (like an agent count or a new event) goes with the next periodic line, so a busy
+        # session cannot make a 1000 ms subscriber faster than its period.
+        h = self.home
+        c = self.client("want claude\nperiod 1000\n")
+        c.until(lambda d: state(d) == "idle")
+        c.lines(0)
+        c.until(lambda d: True, 2.0)       # just after a periodic line
+        n0 = status(h)["pushes"]
+        path = os.path.join(h.claude, "sessions/%d.json" % h.proc.pid)
+        with open(path) as f:
+            s = json.load(f)
+        s["name"] = "renamed"
+        with open(path, "w") as f:
+            json.dump(s, f)
+        got = c.lines(0.6)
+        self.assertEqual(status(h)["pushes"], n0, "a rename was pushed between periods")
+        self.assertLessEqual(len(got), 1)
+
     def test_costly_blocks_run_only_while_someone_wants_them(self):
         isl = self.client("want claude\nperiod 200\n")
         isl.until(lambda d: True)
