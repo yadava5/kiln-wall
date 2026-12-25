@@ -1,7 +1,9 @@
-// The menu-bar menu, laid out like Control Center: a grid of rounded tiles, each one kind of
-// control, with as little text as the controls can stand. main.swift owns the state and the
-// actions; this builds the menu, keeps it current while it is open, and draws every tile itself.
-// The only native item is the footer's, which carries Quit's ⌘Q.
+// The controls panel, laid out like Control Center: a grid of rounded tiles, each one kind of
+// control, with as little text as the controls can stand. The same panel is the menu-bar item's
+// menu (when "Show in menu bar" is on) and the settings window's content (opening the app
+// again). main.swift owns the state and the actions; this builds the panel, keeps it current
+// while it is open, and draws every tile itself. In the menu the only native item is the
+// footer's, which carries Quit's ⌘Q; the window adds the "Show in menu bar" checkbox there.
 //
 // The grid: 308 pt wide, tiles 10 pt from the menu's edge (its own 5 pt padding plus 5), 8 pt
 // gutters, two columns of 140 or four of 66. Every tile has the same 14 pt corner; what sits
@@ -81,11 +83,18 @@ struct MenuState {
     var launchAtLogin: Bool
     var appearance: Appearance
     var tempUnit: TempUnit
+    var showInMenuBar = false
 }
 
 @MainActor
 final class KilnMenu: NSObject, NSMenuDelegate {
+    // Where the rows go: the menu-bar item's menu, or stacked in `panel` for the settings window.
+    enum Host { case menu, window }
+
+    let host: Host
     let menu = NSMenu()
+    // The window host's content: the rows top to bottom, with the menu's own 5 pt above and below.
+    let panel = FlippedView(frame: NSRect(x: 0, y: 0, width: MenuMetrics.width, height: 100))
     private(set) var isOpen = false
 
     // Wired by main.swift.
@@ -102,8 +111,12 @@ final class KilnMenu: NSObject, NSMenuDelegate {
     var toggleShown: () -> Void = {}
     var reloadPage: () -> Void = {}
     var openPageFolder: () -> Void = {}
+    // The window host only: the "Show in menu bar" checkbox.
+    var setShowInMenuBar: (Bool) -> Void = { _ in }
     // Before each opening, e.g. to refresh the shown design's picture.
     var willOpen: () -> Void = {}
+    // The window host: the panel's height changed (the grid follows the number of designs).
+    var didResize: () -> Void = {}
 
     private let status = StatusTileView()
     private let appearanceTile = SegmentTileView(label: "Appearance", items: [
@@ -123,9 +136,12 @@ final class KilnMenu: NSObject, NSMenuDelegate {
                                            tip: "Keep the macOS desktop picture matched to the live wallpaper")
     private let loginTile = ToggleTileView(symbol: "power", title: "Login", label: "Launch at login", tip: "Launch KilnWall at login")
     private let gridItem = NSMenuItem()
+    private let menuBarBox = NSButton(checkboxWithTitle: "Show in menu bar", target: nil, action: nil)
+    private var rows: [NSView] = []
     private var lastBeat = Date.distantPast
 
-    init(min: Int, max: Int, step: Int, state: @escaping () -> MenuState) {
+    init(min: Int, max: Int, step: Int, host: Host = .menu, state: @escaping () -> MenuState) {
+        self.host = host
         self.state = state
         period = PeriodControlView(min: min, max: max, step: step)
         super.init()
@@ -141,22 +157,43 @@ final class KilnMenu: NSObject, NSMenuDelegate {
         add(top)
         period.setFrameOrigin(NSPoint(x: MenuMetrics.edge, y: 0))
         add(RowView(height: period.frame.height, above: MenuMetrics.gap).placing(period))
-        gridItem.view = grid
-        menu.addItem(gridItem)
+        if host == .menu {
+            gridItem.view = grid
+            menu.addItem(gridItem)
+        } else {
+            rows.append(grid)
+        }
         let toggles = RowView(height: MenuMetrics.quarter, above: MenuMetrics.gap)
         for (i, tile) in [pauseTile, hideTile, matchTile, loginTile].enumerated() {
             tile.setFrameOrigin(NSPoint(x: MenuMetrics.edge + CGFloat(i) * (MenuMetrics.quarter + MenuMetrics.gap), y: 0))
             toggles.place(tile)
         }
         add(toggles)
-        // The footer's item carries ⌘Q: a key equivalent fires through a custom view. terminate:
-        // itself, as the native Quit item had.
         let footer = FooterView()
-        let quit = NSMenuItem(title: "Quit KilnWall", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-        quit.target = NSApp
         footer.setFrameOrigin(NSPoint(x: MenuMetrics.edge, y: 0))
-        quit.view = RowView(height: 24, above: MenuMetrics.gap, below: 5).placing(footer)
-        menu.addItem(quit)
+        let footerRow = RowView(height: 24, above: MenuMetrics.gap, below: 5).placing(footer)
+        if host == .menu {
+            // The footer's item carries ⌘Q: a key equivalent fires through a custom view.
+            // terminate: itself, as the native Quit item had.
+            let quit = NSMenuItem(title: "Quit KilnWall", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+            quit.target = NSApp
+            quit.view = footerRow
+            menu.addItem(quit)
+        } else {
+            // The window's footer: the menu-bar item's switch on the leading edge, the same
+            // Reload, Folder and Quit on the trailing one (the app's main menu carries ⌘Q).
+            menuBarBox.controlSize = .small
+            menuBarBox.font = MenuMetrics.labelFont
+            menuBarBox.target = self
+            menuBarBox.action = #selector(menuBarBoxChanged)
+            menuBarBox.toolTip = "Show KilnWall's item in the menu bar. With it off, open KilnWall again to get here."
+            menuBarBox.sizeToFit()
+            menuBarBox.setFrameOrigin(NSPoint(x: 2, y: (footer.bounds.height - menuBarBox.frame.height) / 2))
+            footer.addSubview(menuBarBox)
+            rows.append(footerRow)
+            for row in rows { panel.addSubview(row) }
+            layoutPanel()
+        }
 
         period.onChange = { [weak self] in self?.setPeriod($0) }
         period.onStep = { [weak self] in self?.stepPeriod($0) }
@@ -177,24 +214,55 @@ final class KilnMenu: NSObject, NSMenuDelegate {
     }
 
     private func add(_ view: NSView) {
+        if host == .window {
+            rows.append(view)
+            return
+        }
         let item = NSMenuItem()
         item.view = view
         menu.addItem(item)
     }
 
+    // The window host: the rows top to bottom, as the menu stacks its items, inside the 5 pt the
+    // menu pads above and below them.
+    private func layoutPanel() {
+        var y: CGFloat = 5
+        for row in rows {
+            row.setFrameOrigin(NSPoint(x: 0, y: y))
+            y += row.frame.height
+        }
+        let size = NSSize(width: MenuMetrics.width, height: y + 5)
+        guard size != panel.frame.size else { return }
+        panel.setFrameSize(size)
+        didResize()
+    }
+
+    @objc private func menuBarBoxChanged() {
+        setShowInMenuBar(menuBarBox.state == .on)
+    }
+
     // MARK: Keeping it current
 
-    func menuNeedsUpdate(_ menu: NSMenu) {
+    func menuNeedsUpdate(_ menu: NSMenu) { prepare() }
+
+    // Before each opening of the menu or the window. Designs come and go on disk: the grid is
+    // rebuilt each time.
+    func prepare() {
         willOpen()
-        // Designs come and go on disk: the grid is rebuilt each time the menu opens.
         let now = state()
         grid.rebuild(now.designs, current: now.currentDesign, folder: now.designsFolder)
+        if host == .window { layoutPanel() }
         refresh(now)
     }
 
     func menuWillOpen(_ menu: NSMenu) { isOpen = true }
 
-    func menuDidClose(_ menu: NSMenu) {
+    func menuDidClose(_ menu: NSMenu) { closed() }
+
+    // The window host calls these as its window shows and closes; the menu, through its delegate.
+    func opened() { isOpen = true }
+
+    func closed() {
         isOpen = false
         grid.clearHover()
     }
@@ -219,6 +287,7 @@ final class KilnMenu: NSObject, NSMenuDelegate {
         hideTile.isOn = now.hidden
         matchTile.isOn = now.matchDesktop
         loginTile.isOn = now.launchAtLogin
+        menuBarBox.state = now.showInMenuBar ? .on : .off
     }
 
     // A line reached the page: the status light pulses, at most every 0.6 s so a 100 ms feed
@@ -257,6 +326,11 @@ final class RowView: NSView {
         for view in views { place(view) }
         return self
     }
+}
+
+// The settings window's panel: rows placed from the top, as a menu stacks its items.
+final class FlippedView: NSView {
+    override var isFlipped: Bool { true }
 }
 
 // A rounded tile. Interactive ones brighten under the pointer and darken while pressed; menus

@@ -28,7 +28,7 @@ Around that it shows the machine (CPU per core, memory pressure, network, disk, 
 
 ## The designs
 
-Each design is a folder of HTML, SVG and JavaScript with its own type, palette and idea. Designs switch live from the menu bar. Glass, Bento and Ledger also come in a light look: *auto* follows the sun, or the menu pins one.
+Each design is a folder of HTML, SVG and JavaScript with its own type, palette and idea. Designs switch live from KilnWall's settings window. Glass, Bento and Ledger also come in a light look: *auto* follows the sun, or the settings pin one.
 
 | | |
 |---|---|
@@ -72,7 +72,7 @@ flowchart LR
   - It keeps the macOS desktop picture matched to the live page. Mission Control and Space switches animate the system picture, not the window, so a stale picture would flash.
   - It sends the page the Dock's live position, so designs can keep clear of it.
 - **A design** is a folder: `index.html`, plus whatever it needs. Shared code is in `designs/_shared/kiln-runtime.js`, which parses lines and exposes `Kiln.state`, formatters, the sun and appearance, the Dock rectangle, and pause/resume. The design contract, the full feed schema and the performance rules are in **[docs/designing.md](docs/designing.md)**.
-- **The menu-bar panel** picks the design, the refresh period, light/dark/auto and °F/°C.
+- **The settings window** picks the design, the refresh period, light/dark/auto and °F/°C, and holds pause, hide, desktop matching, launch at login, reload and Quit. KilnWall puts no icon in the menu bar by default: open it again (Spotlight, Launchpad, Finder) while it runs and the settings window comes up. Its "Show in menu bar" checkbox adds a menu-bar item with the same panel, and is saved in `settings.json`.
 
 ## Install
 
