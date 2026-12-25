@@ -34,8 +34,10 @@ period for a transcript to be read.
   cache folder (where the ask-chime lock of a waiting session comes and goes), `chime.jsonl`,
   each live main transcript and each `claude` pid's exit. On a change the feed recomputes the
   claude block after 10 ms and pushes a line to each subscriber whose sessions it changes: a
-  state, name, question or agent count, or a new event. A reply streaming into a transcript
-  changes none of those, so it pushes nothing; the cache folder changes several times a second
+  session that came or went, or changed state or question. A new name, agent count or event
+  waits for the subscriber's next periodic line, so its period holds while sessions are busy
+  (pushing those too gave a 1000 ms subscriber 2–8 lines a second, measured 2026-12-25). A
+  reply streaming into a transcript changes none of those, so it pushes nothing; the cache folder changes several times a second
   (the statusline writes there), and costs one `stat` per live session each time.
 - **Fallbacks.** No socket: KilnWall runs its own `--stream` child as before, and tries the
   socket again every 30 s, moving to it without a gap in lines. The socket closing while

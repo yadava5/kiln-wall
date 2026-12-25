@@ -90,11 +90,13 @@ that finds no socket runs its own --stream child as before.
   session changes: kqueue watches ~/.claude/sessions and each session's json,
   the cache folder (ask-chime locks), chime.jsonl, each live main transcript
   and each claude pid's exit. A change is read after EVENT_SETTLE_S and pushed
-  only if a session's state, name, ask or agent count, or the newest event,
-  moved (at most every EVENT_GAP_S); a reply streaming into a transcript moves
-  none of them. With no subscriber it does nothing but keep the transcript
-  index warm. A subscriber still reading its last line has the next one
-  dropped, and gets every sticky block again in the line after.
+  only if a session came, went, or changed state or question (at most every
+  EVENT_GAP_S); a name, an agent count or a new event waits for the next
+  periodic line, so a subscriber's period holds while sessions are busy, and a
+  reply streaming into a transcript moves none of them. With no subscriber it
+  does nothing but keep the transcript index warm. A subscriber still reading
+  its last line has the next one dropped, and gets every sticky block again in
+  the line after.
 
 ────────────────────────────────────────────────────────────────────────────
 SNAPSHOT SCHEMA  (v 1). Times are epoch seconds; sizes are bytes; pct is 0-100.
@@ -2800,6 +2802,7 @@ class _Sub:
         self.due = 0.0           # monotonic time its next periodic line is due
         self.sticky = {}         # block path -> the encoding it was last sent
         self.sig = None          # the session signature it was last sent (_sig)
+        self.usig = None         # and its urgent part (_usig), which alone pushes
         self.hist_t = None       # the newest hist sample it was last sent
         self.out = b""           # what is left of the line going out
         self.inb = b""
@@ -2813,6 +2816,16 @@ def _sig(claude):
     return json.dumps([[s["sid"], s["name"], s["state"], s["since"], s["kind"], s["ask"],
                         s["agents_running"]] for s in claude["sessions"]]
                       + [claude["events"][-1:]], sort_keys=True, separators=(",", ":"))
+
+
+def _usig(claude):
+    """The part of _sig that is pushed between periods: a session came, went, or
+    changed state or question. A name, an agent count or a new event waits for the
+    subscriber's next periodic line, so its period holds: a busy session moves those
+    several times a second, and pushed they made a 1000 ms subscriber get 2-8 lines a
+    second (measured 2026-12-25), faster than one at 300 ms."""
+    return json.dumps([[s["sid"], s["state"], s["kind"], s["ask"]] for s in claude["sessions"]],
+                      sort_keys=True, separators=(",", ":"))
 
 
 class Serve:
@@ -2948,7 +2961,7 @@ class Serve:
                     want |= set(BLOCKS) if b == "all" else {b} & set(BLOCKS)
             if want == s.want:
                 return
-            s.want, s.sticky, s.sig, s.hist_t = want, {}, None, None
+            s.want, s.sticky, s.sig, s.usig, s.hist_t = want, {}, None, None, None
             s.due = now                  # a whole line at once
             if want & {"sys", "hist"} and time.time() - self.f.sys.machine_at > MACHINE_COLD_S:
                 # Machine rates are differences: base them now and send a moment later,
@@ -3123,6 +3136,7 @@ class Serve:
                 s.sticky[path] = e
         if "claude" in s.want:
             s.sig = sig
+            s.usig = _usig(snap["claude"])
         s.lines += 1
         self._queue(s, (json.dumps(line, separators=(",", ":")) + "\n").encode())
 
@@ -3161,8 +3175,8 @@ class Serve:
             return
         claude = self.f.claude(time.time())
         self._sync(claude)
-        sig = _sig(claude)
-        targets = [s for s in subs if s.sig != sig]
+        sig, usig = _sig(claude), _usig(claude)
+        targets = [s for s in subs if s.sig != sig and s.usig != usig]
         if targets:
             self.pushes += 1
             self._emit(targets, now, claude, sig)
