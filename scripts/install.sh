@@ -29,7 +29,8 @@ done
 cat <<'EOF'
 
 Next:
-  1. Open ~/Applications/KilnWall.app. It lives in the menu bar; the panel there picks a design.
+  1. Open ~/Applications/KilnWall.app. Open it again while it runs for its settings, where you
+     pick a design (and can turn on a menu-bar item).
   2. Optional: weather. Set KILN_LAT and KILN_LON for the feed (see feed/kiln-feed.py's header).
   3. Optional: GitHub. The feed uses `gh auth token`, or GH_TOKEN.
 EOF

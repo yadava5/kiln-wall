@@ -4,7 +4,7 @@ KilnWall shows one design folder as the desktop wallpaper. It reads the data fee
 (`feed/kiln-feed.py`: the shared `--serve` agent if one is installed, see
 [shared-feed.md](shared-feed.md), else its own `--stream` child) and hands the page one JSON
 line every period. The user picks the period from **100 to 1000 ms in 100 ms steps** (global
-hotkeys ⌃⌥= and ⌃⌥-, or the menu-bar item's Refresh menu). The period changes live: no
+hotkeys ⌃⌥= and ⌃⌥-, or the slider in the settings window and the optional menu-bar item). The period changes live: no
 reload, no restart. On the shared feed a line can also arrive between periods, the moment a
 Claude session changes state, so never assume lines are evenly spaced.
 

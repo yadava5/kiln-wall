@@ -34,14 +34,16 @@ enum TempUnit: String, CaseIterable {
 
 // ~/.config/kiln-wall/settings.json: {"design": "<folder id>", "period_ms": <100..1000>,
 // "match_desktop": <bool, default true>, "appearance": "auto" | "light" | "dark" (default auto),
-// "temp_unit": "F" | "C" (default F)}, plus "original_desktop" (see OriginalDesktop), which is
-// state the app keeps, not a choice. Every writer (this app, the kiln-wall CLI) writes it
-// atomically, temp file + rename, and keeps the keys it does not know.
+// "temp_unit": "F" | "C" (default F), "show_in_menu_bar": <bool, default false>}, plus
+// "original_desktop" (see OriginalDesktop), which is state the app keeps, not a choice. Every
+// writer (this app, the kiln-wall CLI) writes it atomically, temp file + rename, and keeps the
+// keys it does not know.
 struct Settings: Equatable {
     static let minPeriod = 100
     static let maxPeriod = 1000
     static let step = 100
-    static let defaults = Settings(design: "glass", periodMs: 300, matchDesktop: true, appearance: .auto, tempUnit: .fahrenheit)
+    static let defaults = Settings(design: "glass", periodMs: 300, matchDesktop: true, appearance: .auto, tempUnit: .fahrenheit,
+                                   showInMenuBar: false)
 
     // ~/.config/kiln-wall: the designs and the old page folder live here in every instance.
     static let home = FileManager.default.homeDirectoryForCurrentUser
@@ -56,6 +58,9 @@ struct Settings: Equatable {
     var matchDesktop: Bool
     var appearance: Appearance
     var tempUnit: TempUnit
+    // The menu-bar item, off by default: the settings window (opening the app again) has
+    // everything it has.
+    var showInMenuBar: Bool
 
     static func clamp(_ ms: Int) -> Int { min(maxPeriod, max(minPeriod, ms)) }
 
@@ -125,15 +130,24 @@ struct Settings: Equatable {
         } else {
             result.tempUnit = defaults.tempUnit
         }
+        if let value = object["show_in_menu_bar"] {
+            if let flag = value as? NSNumber, CFGetTypeID(flag) == CFBooleanGetTypeID() {
+                result.showInMenuBar = flag.boolValue
+            } else {
+                problems.append("show_in_menu_bar \(value) is not true or false")
+            }
+        } else {
+            result.showInMenuBar = defaults.showInMenuBar
+        }
         if !problems.isEmpty {
             log("settings: \(problems.joined(separator: "; ")); using \(result.summary)")
         }
         return result
     }
 
-    // For the logs: "design glass, period 300 ms, match desktop true, appearance auto, °F".
+    // For the logs: "design glass, period 300 ms, match desktop true, appearance auto, °F, menu bar false".
     var summary: String {
-        "design \(design), period \(periodMs) ms, match desktop \(matchDesktop), appearance \(appearance.rawValue), °\(tempUnit.rawValue)"
+        "design \(design), period \(periodMs) ms, match desktop \(matchDesktop), appearance \(appearance.rawValue), °\(tempUnit.rawValue), menu bar \(showInMenuBar)"
     }
 
     func write() throws {
@@ -143,6 +157,7 @@ struct Settings: Equatable {
             object["match_desktop"] = matchDesktop
             object["appearance"] = appearance.rawValue
             object["temp_unit"] = tempUnit.rawValue
+            object["show_in_menu_bar"] = showInMenuBar
         }
     }
 

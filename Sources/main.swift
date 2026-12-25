@@ -19,7 +19,8 @@
 // A picture of the page goes over it until it has painted; pictures come only from a page that
 // has painted data and are tagged with the light or dark look they show.
 //
-// The period and design change live, from the menu-bar item (Menu.swift), the global hotkeys ⌃⌥= (faster,
+// The period and design change live, from the settings window (open the app again while it runs)
+// or the optional menu-bar item, both Menu.swift's panel, the global hotkeys ⌃⌥= (faster,
 // −100 ms) and ⌃⌥- (slower, +100 ms), or the `kiln-wall` CLI, which writes settings.json.
 //
 // The macOS desktop picture is kept matched to the wallpaper (Desktop.swift), because Mission
@@ -118,8 +119,13 @@ final class KilnWall: NSObject, NSApplicationDelegate, WKNavigationDelegate {
     private var reloadWork: DispatchWorkItem?
     private var changedPaths: [String] = []
     private var signals: [DispatchSourceSignal] = []
+    // The menu-bar item and its menu exist only while "Show in menu bar" is on (settings.json
+    // show_in_menu_bar, off by default). The settings window, opened by opening the app again,
+    // holds the same panel either way.
     private var statusItem: NSStatusItem?
     private var menu: KilnMenu?
+    private var panel: KilnMenu?
+    private var settingsWindow: NSWindow?
     // What each display's page shows, so every picture of it is tagged with its look (Look,
     // Desktop.swift). `generation` counts loads, design switches and appearance changes. The page
     // should show `wanted`; `loading` is its latest load; `drawn` is what is known on screen (the
@@ -198,7 +204,8 @@ final class KilnWall: NSObject, NSApplicationDelegate, WKNavigationDelegate {
             log("test: instance in \(TestHome.url!.path): no menu-bar item or hotkeys, invisible windows, desktop picture never set"
                 + (forcedCover == true ? "; launched covered" : ""))
         } else {
-            buildStatusItem()
+            updateStatusItem()
+            installMainMenu()
             registerHotkeys()
         }
         watchPageFolder()
@@ -226,6 +233,19 @@ final class KilnWall: NSObject, NSApplicationDelegate, WKNavigationDelegate {
         desktop.restore(reason: "quit")
         log("quit")
     }
+
+    // Opening the app again (Spotlight, Launchpad, Finder, `open -a KilnWall`) while it runs lands
+    // here, so the settings are always reachable, menu-bar item or not.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if testInstance {
+            log("test: reopen ignored; a test instance shows no settings window")
+        } else {
+            showSettings()
+        }
+        return false
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
     // MARK: Running and pausing
 
@@ -337,7 +357,7 @@ final class KilnWall: NSObject, NSApplicationDelegate, WKNavigationDelegate {
             stopHeldFeed()
         }
         statusItem?.button?.appearsDisabled = !running
-        menu?.refresh()
+        refreshPanels()
     }
 
     // The covered grace. The feed is told the slow period on its stdin (same pid, same state);
@@ -433,10 +453,14 @@ final class KilnWall: NSObject, NSApplicationDelegate, WKNavigationDelegate {
                 desktop.restore(reason: "matching switched off")
             }
         }
+        if new.showInMenuBar != old.showInMenuBar {
+            log("show in menu bar \(old.showInMenuBar) -> \(new.showInMenuBar) (\(source))")
+            updateStatusItem()
+        }
         // Appearance and unit apply live: the runtime re-renders on config (Kiln.onPrefs), no reload.
         configureEverywhere()
         if appearanceChanged { appearanceSent() }
-        menu?.refresh()
+        refreshPanels()
     }
 
     // A choice made here: apply, then record it in settings.json.
@@ -982,7 +1006,10 @@ final class KilnWall: NSObject, NSApplicationDelegate, WKNavigationDelegate {
                 snapshotIfDue(display, reason: "running")
             }
         }
-        if running { menu?.beat() }
+        if running {
+            menu?.beat()
+            panel?.beat()
+        }
     }
 
     // The latest state (the last line with every held block) as one normal line: the page renders
@@ -1715,18 +1742,101 @@ final class KilnWall: NSObject, NSApplicationDelegate, WKNavigationDelegate {
         set(.lowPower, ProcessInfo.processInfo.isLowPowerModeEnabled)
     }
 
-    // MARK: Menu bar
+    // MARK: Menu bar and settings window
 
-    // The menu itself is Menu.swift; it asks for menuState() when it opens and on every change
+    // The panel itself is Menu.swift; it asks for menuState() when it opens and on every change
     // while open, and calls back into the same paths as the hotkeys, the CLI and the system.
-    private func buildStatusItem() {
+    // The menu-bar item follows settings.showInMenuBar, live; a test instance never has one.
+    private func updateStatusItem() {
+        guard !testInstance else { return }
+        let show = settings.showInMenuBar
+        if !show {
+            if let item = statusItem {
+                menu?.menu.cancelTracking()
+                NSStatusBar.system.removeStatusItem(item)
+                log("menu bar: item removed")
+            } else {
+                log("menu bar: no item (show in menu bar is off; open KilnWall again for its settings)")
+            }
+            statusItem = nil
+            menu = nil
+            return
+        }
+        guard statusItem == nil else { return }
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         if let image = NSImage(systemSymbolName: "chart.xyaxis.line", accessibilityDescription: "KilnWall") {
             item.button?.image = image
         } else {
             item.button?.title = "◫"
         }
-        let menu = KilnMenu(min: Settings.minPeriod, max: Settings.maxPeriod, step: Settings.step) { [unowned self] in
+        item.button?.appearsDisabled = !running
+        let menu = makePanel(.menu)
+        item.menu = menu.menu
+        statusItem = item
+        self.menu = menu
+        log("menu bar: item shown")
+    }
+
+    private func refreshPanels() {
+        menu?.refresh()
+        panel?.refresh()
+    }
+
+    // The settings window: the menu's panel in a window of its own, over the menu's material.
+    // The app stays an accessory (no Dock tile); it activates only to give this window focus.
+    private func showSettings() {
+        if settingsWindow == nil {
+            let panel = makePanel(.window)
+            let window = NSWindow(contentRect: NSRect(origin: .zero, size: panel.panel.frame.size),
+                                  styleMask: [.titled, .closable], backing: .buffered, defer: true)
+            window.title = "KilnWall"
+            window.isReleasedWhenClosed = false
+            window.collectionBehavior = [.moveToActiveSpace]
+            let material = NSVisualEffectView()
+            material.material = .menu
+            material.blendingMode = .behindWindow
+            material.state = .active
+            material.addSubview(panel.panel)
+            window.contentView = material
+            panel.didResize = { [weak window, unowned panel] in window?.setContentSize(panel.panel.frame.size) }
+            NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.panel?.closed()
+                    log("settings: window closed")
+                }
+            }
+            window.center()
+            window.setFrameAutosaveName("Settings")
+            settingsWindow = window
+            self.panel = panel
+        }
+        guard let window = settingsWindow, let panel = self.panel else { return }
+        panel.prepare()
+        window.setContentSize(panel.panel.frame.size)
+        panel.opened()
+        NSApp.activate()
+        window.makeKeyAndOrderFront(nil)
+        log("settings: window shown")
+    }
+
+    // An accessory app has no menu bar of its own, but its main menu still carries the key
+    // equivalents while the settings window has focus: ⌘Q quits, ⌘W closes the window.
+    private func installMainMenu() {
+        let main = NSMenu()
+        let appItem = NSMenuItem()
+        let appMenu = NSMenu(title: "KilnWall")
+        let close = NSMenuItem(title: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        appMenu.addItem(close)
+        let quit = NSMenuItem(title: "Quit KilnWall", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        quit.target = NSApp
+        appMenu.addItem(quit)
+        appItem.submenu = appMenu
+        main.addItem(appItem)
+        NSApp.mainMenu = main
+    }
+
+    private func makePanel(_ host: KilnMenu.Host) -> KilnMenu {
+        let menu = KilnMenu(min: Settings.minPeriod, max: Settings.maxPeriod, step: Settings.step, host: host) { [unowned self] in
             self.menuState()
         }
         menu.willOpen = { [unowned self] in self.refreshDesignPictures() }
@@ -1749,9 +1859,12 @@ final class KilnWall: NSObject, NSApplicationDelegate, WKNavigationDelegate {
         menu.toggleShown = { [unowned self] in self.toggleShown() }
         menu.reloadPage = { [unowned self] in self.reloadPage() }
         menu.openPageFolder = { [unowned self] in self.openPageFolder() }
-        item.menu = menu.menu
-        statusItem = item
-        self.menu = menu
+        menu.setShowInMenuBar = { [unowned self] on in
+            var next = self.settings
+            next.showInMenuBar = on
+            self.choose(next, source: "settings window")
+        }
+        return menu
     }
 
     private func menuState() -> MenuState {
@@ -1774,7 +1887,8 @@ final class KilnWall: NSObject, NSApplicationDelegate, WKNavigationDelegate {
             matchDesktop: settings.matchDesktop,
             launchAtLogin: SMAppService.mainApp.status == .enabled,
             appearance: settings.appearance,
-            tempUnit: settings.tempUnit)
+            tempUnit: settings.tempUnit,
+            showInMenuBar: settings.showInMenuBar)
     }
 
     // The grid's pictures, each from the main display's newest desktop snapshot of that design.
