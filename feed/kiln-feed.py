@@ -15,8 +15,10 @@ ENVIRONMENT (all optional; nothing personal is built in)
   KILN_LAT, KILN_LON  decimal degrees for the weather block. Weather is OFF
                       (null) unless BOTH are set: no default location.
   KILN_PLACE          the weather's place label (default: "<lat>, <lon>").
-  KILN_GITHUB         set to 0 to turn the github block off (null).
-  GH_TOKEN / GITHUB_TOKEN  a GitHub token for the github block. Without one,
+  KILN_GITHUB         set to 0 to turn the github block off (null), and ci ([]).
+  KILN_GITHUB_API     the GitHub REST root (default https://api.github.com;
+                      GitHub Enterprise Server: https://<host>/api/v3).
+  GH_TOKEN / GITHUB_TOKEN  a GitHub token for the github and ci blocks. Without one,
                       `gh auth token` is asked once (gh from KILN_GH, else PATH,
                       else /opt/homebrew/bin or /usr/local/bin). The login is
                       the token's own user (GraphQL viewer), never configured.
@@ -74,8 +76,10 @@ that finds no socket runs its own --stream child as before.
   A subscriber connects and writes text commands, one per line:
     hello <name>        a label for --status
     want <blocks>       comma or space separated, from sys weather github claude
-                        analytics hist, or `all`, or `none`. Nothing is sent
-                        before the first want. A change sends a whole line at once.
+                        analytics hist ci, or `all` (every block but ci, which is
+                        opt-in: `want all ci`, `want claude ci`), or `none`.
+                        Nothing is sent before the first want. A change sends a
+                        whole line at once.
     period <ms>         its line period, 100..1000 (default 1000)
     status              one {"status": {...}} line back (what --status prints)
   It reads the same JSON lines as --stream, holding only the blocks it wants,
@@ -94,7 +98,10 @@ that finds no socket runs its own --stream child as before.
   EVENT_GAP_S); a name, an agent count or a new event waits for the next
   periodic line, so a subscriber's period holds while sessions are busy, and a
   reply streaming into a transcript moves none of them. With no subscriber it
-  does nothing but keep the transcript index warm. A subscriber still reading
+  does nothing but keep the transcript index warm. A ci watch changing state
+  (or coming or going) is pushed the same way to each subscriber wanting ci,
+  woken by CI's poll thread through a pipe; its done count waits for the
+  period. A subscriber still reading
   its last line has the next one dropped, and gets every sticky block again in
   the line after.
 
@@ -220,6 +227,25 @@ null means "not measured / not knowable", never zero.
                     gap in t, not a reset. span_s = seconds the samples really
                     cover: the sum of steps between neighbours, a step over 5 s
                     (a gap) counting 0. Label a window from span_s, not "2 min".
+  ci                opt-in (`want ci`; not in `all` or --stream; in --once).
+                    GitHub Actions after the token owner's pushes and merges,
+                    newest push first, [] when none (or GitHub is off). See class
+                    CI for when a watch opens, polls and stops. Each:
+    repo            "owner/name"
+    sha             the commit, 7 characters
+    branch          the pushed branch; for a merge, the base it merged into
+    trigger         "push" | "merge" (a pull request merged on GitHub)
+    state           "waiting" (no run started yet) | "running" | "passed" |
+                    "failed" | "cancelled"; the last three are final
+    done, total     workflow runs completed / created for the commit so far
+    started         epoch of the push or merge (GitHub's event time)
+    finished        epoch the last run finished, null until final
+    failing         names of the failed jobs ("build (macos)"), as soon as each
+                    failed run completes; else []
+    url             the first failed run's page, else the latest run's, else the
+                    repo's Actions page
+    A finished entry stays 10 min. Only a state change (or a watch coming or
+    going) is pushed between periods; done, failing and url wait for the period.
 
 WEATHER (null when offline for 2 h; see class Weather; Open-Meteo's
 15-minute "current" values, fetched just after each quarter hour)
@@ -374,8 +400,12 @@ except ValueError:
     CTX_WINDOW = 1000000
 
 # A line's top-level blocks besides v, t and feed. --serve computes and sends only
-# those a subscriber asked for (`want`); --once and --stream send them all.
-BLOCKS = ("sys", "weather", "github", "claude", "analytics", "hist")
+# those a subscriber asked for (`want`); --once sends them all.
+BLOCKS = ("sys", "weather", "github", "claude", "analytics", "hist", "ci")
+# Opt-in blocks: a subscriber names them (`want claude ci`); `want all` and --stream
+# leave them out, so an app that never asked for one costs nothing for it.
+OPT_IN = ("ci",)
+ALL = tuple(b for b in BLOCKS if b not in OPT_IN)
 
 DAYS = 14
 SIDEV_S = 1000.0    # per-response output kept this long (out_15m needs 900 s)
@@ -1815,9 +1845,14 @@ class GitHub:
       private contributions do not always surface as events.
     The token comes from `gh auth token` once and stays in memory only; the
     cache (~/.claude/cache/kiln-github.json) holds counts, never the token.
-    Served while under 6 h old, else null."""
+    Served while under 6 h old, else null. Each changed events list is also
+    handed to on_events (CI.saw), which opens a CI watch for a new push or merge;
+    a subscriber that wants only ci gets the events poll without the calendar."""
     PATH = os.path.join(CACHE, "kiln-github.json")
     CAL_EVERY, EV_EVERY, MAX_AGE = 300.0, 60.0, 21600.0
+    # The REST root. GitHub Enterprise Server: https://<host>/api/v3 (GraphQL is then
+    # https://<host>/api/graphql). The tests point it at a stub on 127.0.0.1.
+    API = (os.environ.get("KILN_GITHUB_API") or "https://api.github.com").rstrip("/")
     Q = ("query{viewer{login contributionsCollection{contributionCalendar{"
          "totalContributions weeks{contributionDays{date contributionCount}}} "
          "totalCommitContributions totalPullRequestContributions totalIssueContributions "
@@ -1828,6 +1863,7 @@ class GitHub:
         self.token, self.etag, self.ev_every = None, None, self.EV_EVERY
         self.busy, self.cal_at, self.ev_at, self.tried = False, 0.0, 0.0, 0.0
         self.data = None
+        self.on_events = None
         try:
             with open(self.PATH) as fh:
                 self.data = json.load(fh)
@@ -1901,8 +1937,13 @@ class GitHub:
             text = "%s in %s" % (t.replace("Event", "").lower(), short)
         return {"type": t, "repo": repo, "at": iso_t(e.get("created_at")), "text": text}
 
+    def graphql_url(self):
+        if self.API.endswith("/api/v3"):
+            return self.API[:-len("/v3")] + "/graphql"
+        return self.API + "/graphql"
+
     def _calendar(self, now):
-        st, js, _ = self._req("https://api.github.com/graphql", {"query": self.Q})
+        st, js, _ = self._req(self.graphql_url(), {"query": self.Q})
         if st != 200 or not js or "data" not in js:
             return False
         v = js["data"]["viewer"]
@@ -1934,7 +1975,9 @@ class GitHub:
         login = (self.data or {}).get("login")
         if not login:
             return False
-        st, js, hd = self._req("https://api.github.com/users/%s/events?per_page=10" % login,
+        # 30, not 10: a burst of branch deletions after merging (6 in 3 s, seen) would push
+        # a push out of a 10-event page between two polls, and CI.saw would never see it.
+        st, js, hd = self._req("%s/users/%s/events?per_page=30" % (self.API, login),
                                etag=self.etag)
         try:
             self.ev_every = max(self.EV_EVERY, float(hd.get("X-Poll-Interval") or 0))
@@ -1943,6 +1986,11 @@ class GitHub:
         if st == 304 or st != 200 or not isinstance(js, list):
             return False
         self.etag = hd.get("ETag") or hd.get("Etag")
+        if self.on_events:
+            try:
+                self.on_events(js, now)
+            except Exception:  # a malformed event must not cost the github block
+                pass
         # GitHub's list is not strictly newest-first across event types.
         ev = sorted((self._event(e) for e in js), key=lambda e: -(e["at"] or 0))[:5]
         newest = max((e.get("id") or "" for e in js), key=lambda i: int(i) if i.isdigit() else 0,
@@ -1953,15 +2001,15 @@ class GitHub:
         self.data = d
         return changed
 
-    def _poll(self, now):
+    def _poll(self, now, calendar=True):
         try:
             got = False
-            if not (self.data or {}).get("login") or now - self.cal_at >= self.CAL_EVERY:
+            if not (self.data or {}).get("login") or (calendar and now - self.cal_at >= self.CAL_EVERY):
                 got = self._calendar(now)
                 self.cal_at = now
             if now - self.ev_at >= self.ev_every:
                 self.ev_at = now
-                if self._events(now) and not got:
+                if self._events(now) and not got and calendar:
                     self._calendar(now)         # a new event: refresh the squares now
                     self.cal_at = now
             if self.data:
@@ -1974,19 +2022,350 @@ class GitHub:
         finally:
             self.busy = False
 
-    def get(self, now, wait=False):
+    def get(self, now, wait=False, calendar=True):
+        """The github block. calendar=False (only ci is wanted): the events poll
+        alone, plus one calendar read to learn the login."""
         if os.environ.get("KILN_GITHUB") == "0":
             return None
-        due = (now - self.cal_at >= self.CAL_EVERY) or (now - self.ev_at >= self.ev_every)
+        due = ((calendar or not (self.data or {}).get("login")) and now - self.cal_at >= self.CAL_EVERY) \
+            or (now - self.ev_at >= self.ev_every)
         if due and not self.busy and now - self.tried > 20:
             self.busy, self.tried = True, now
+            if wait:
+                self._poll(now, calendar)
+            else:
+                threading.Thread(target=self._poll, args=(now, calendar), daemon=True).start()
+        if self.data and now - self.data.get("fetched_at", 0) < self.MAX_AGE:
+            return {k: v for k, v in self.data.items() if k != "event_id"}
+        return None
+
+
+class CI:
+    """GitHub Actions for the token owner's latest pushes and merges, from the moment
+    GitHub lists one until every run for its commit has finished: the `ci` block,
+    which a subscriber names (`want ci`; `all` leaves it out).
+
+    TRIGGER. GitHub.on_events hands each changed events list here (that poll runs
+    every 60 s with If-None-Match; a 304 costs no rate limit and hands nothing on).
+    A new PushEvent to a branch opens a watch for its head sha, trigger "push".
+    Merging a pull request on GitHub writes no PushEvent for the one who merged
+    (measured 2026-12-26: a squash-merge listed only a PullRequestEvent, action
+    "merged", whose slim payload has no merge sha), so that event opens a watch too,
+    trigger "merge", on its base branch, whose head (GET .../git/ref/heads/<base>,
+    once) is the merge commit. On the first events read after the feed starts only
+    events from the last START_S open one; after that, any not seen before and
+    under CAP_S old. A newer watch on the same repo and branch replaces an older
+    one. A repo with no active workflow opens nothing (GET .../actions/workflows,
+    once an hour per repo; GitHub's dynamic Dependabot ones do not count); a watch
+    is listed only once that check and the merge sha are in.
+    POLL. Only while a watch is open AND a subscriber wants ci, on a daemon thread,
+    never on a tick: GET .../actions/runs?head_sha=<sha> with If-None-Match every
+    POLL_S (longer if GitHub sends X-Poll-Interval). A run that completed failed
+    adds one GET .../runs/<id>/jobs, once, to name its failing jobs. A 429, or a
+    403 with Retry-After or no rate limit left, holds every request until
+    Retry-After or X-RateLimit-Reset; another error or no answer backs off,
+    doubling from POLL_S to BACKOFF_MAX. No watch open: no request at all.
+    STOP. Final once every run has completed and the push is LATE_S old (GitHub
+    creates runs 10-60 s after a push, and a run created late is counted while the
+    watch is open); then nothing more is asked. No run at all NO_RUNS_S after the
+    push: dropped (nothing ran for it). Still open CAP_S after the push: dropped.
+    A finished entry stays KEEP_S after its last run finished.
+    The token is GitHub's, in memory only; nothing here is cached to disk."""
+    POLL_S, LATE_S, NO_RUNS_S = 20.0, 60.0, 180.0
+    CAP_S, KEEP_S, START_S = 2700.0, 600.0, 600.0
+    WF_EVERY, BACKOFF_MAX = 3600.0, 600.0
+    FAIL = ("failure", "timed_out", "startup_failure", "action_required")
+    GONE = (404, 410, 422)          # no such repo, sha or ref, or no access to its Actions
+    SHA = re.compile(r"[0-9a-f]{40}")
+
+    def __init__(self, gh):
+        self.gh = gh
+        self.lk = threading.Lock()
+        self.w = {}              # (repo, sha), or (repo, "#<pr>") until a merge's sha is in
+        self.seen = []           # event ids handled, oldest first (bounded)
+        self.primed = False
+        self.wf = {}             # repo -> (checked at, has an active workflow)
+        self.busy = False
+        self.hold = 0.0          # no request before this (a rate limit, errors)
+        self.fails = 0
+        self.every = self.POLL_S
+        self.requests = 0
+        self.notify = None       # --serve: wakes its loop when the urgent part (_csig) moves
+        self.usig = None
+
+    # -- watches open ----------------------------------------------------------
+
+    def saw(self, events, now):
+        """A changed events list (GitHub's poll thread): open a watch per new push or merge."""
+        first, self.primed = not self.primed, True
+        new = []
+        with self.lk:
+            seen = set(self.seen)
+            for e in events if isinstance(events, list) else ():
+                eid = str(e.get("id") or "")
+                if not eid or eid in seen:
+                    continue
+                seen.add(eid)
+                self.seen.append(eid)
+                t = iso_t(e.get("created_at")) or now
+                if now - t > (self.START_S if first else self.CAP_S):
+                    continue
+                w = self._open(e, t)
+                if w:
+                    new.append(w)
+            del self.seen[:-500]
+            for w in sorted(new, key=lambda w: w["started"]):
+                self._add(w)
+        if new:
+            self._changed()
+
+    def _open(self, e, t):
+        typ, repo, p = e.get("type"), (e.get("repo") or {}).get("name"), e.get("payload") or {}
+        if not repo:
+            return None
+        if typ == "PushEvent":
+            ref, sha = p.get("ref") or "", p.get("head") or ""
+            # a tag, or a branch deleted (head all zeros), runs nothing to watch here
+            if not ref.startswith("refs/heads/") or not self.SHA.fullmatch(sha) or not sha.strip("0"):
+                return None
+            return self._new(repo, sha, ref[len("refs/heads/"):], "push", t, None)
+        if typ == "PullRequestEvent":
+            pr = p.get("pull_request") or {}
+            if not (p.get("action") == "merged" or (p.get("action") == "closed" and pr.get("merged"))):
+                return None
+            base = (pr.get("base") or {}).get("ref")
+            if not base:
+                return None
+            sha = pr.get("merge_commit_sha") if pr.get("merged") else None   # the full payload has it
+            sha = sha if sha and self.SHA.fullmatch(sha) else None
+            return self._new(repo, sha, base, "merge", t, p.get("number") or pr.get("number"))
+        return None
+
+    @staticmethod
+    def _new(repo, sha, branch, trigger, t, pr):
+        return {"repo": repo, "sha": sha, "branch": branch, "trigger": trigger, "started": t,
+                "pr": pr, "ok": False, "etag": None, "runs": [], "jobs": {}, "due": 0.0,
+                "polled": False, "final": False, "state": "waiting", "done": 0, "total": 0,
+                "finished": None, "failing": [], "url": None}
+
+    @staticmethod
+    def _key(w):
+        return (w["repo"], w["sha"] or "#%s" % w["pr"])
+
+    def _add(self, w):
+        """Under the lock. One watch per commit (a merge outranks a push of the same
+        sha), and the newest push per repo and branch."""
+        k = self._key(w)
+        if k in self.w:
+            if w["trigger"] == "merge":
+                self.w[k]["trigger"] = "merge"
+            return
+        same = [(k2, o) for k2, o in self.w.items() if o["repo"] == w["repo"] and o["branch"] == w["branch"]]
+        if any(o["started"] > w["started"] for _, o in same):
+            return                       # an older event read late: a newer push replaced it
+        for k2, _ in same:
+            del self.w[k2]
+        self.w[k] = w
+
+    # -- the block ---------------------------------------------------------------
+
+    def get(self, now, wait=False):
+        """The ci list, newest push first. Starts a poll when an open watch is due."""
+        if os.environ.get("KILN_GITHUB") == "0":
+            return []
+        with self.lk:
+            self._prune(now)
+            due = any(not w["final"] and w["due"] <= now for w in self.w.values())
+        if due and not self.busy and now >= self.hold:
+            self.busy = True
             if wait:
                 self._poll(now)
             else:
                 threading.Thread(target=self._poll, args=(now,), daemon=True).start()
-        if self.data and now - self.data.get("fetched_at", 0) < self.MAX_AGE:
-            return {k: v for k, v in self.data.items() if k != "event_id"}
-        return None
+        with self.lk:
+            return self._entries()
+
+    def _prune(self, now):
+        for k, w in list(self.w.items()):
+            if w["final"]:
+                gone = now - (w["finished"] or now) > self.KEEP_S
+            else:
+                gone = (now - w["started"] > self.CAP_S
+                        or (w["polled"] and not w["runs"] and now - w["started"] > self.NO_RUNS_S))
+            if gone:
+                del self.w[k]
+
+    def _web(self):
+        a = self.gh.API
+        if a == "https://api.github.com":
+            return "https://github.com"
+        return a[:-len("/api/v3")] if a.endswith("/api/v3") else a
+
+    def _entries(self):
+        out = []
+        for w in sorted(self.w.values(), key=lambda w: -w["started"]):
+            if not (w["ok"] and w["sha"]):
+                continue
+            out.append({"repo": w["repo"], "sha": w["sha"][:7], "branch": w["branch"],
+                        "trigger": w["trigger"], "state": w["state"], "done": w["done"],
+                        "total": w["total"], "started": round(w["started"]),
+                        "finished": round(w["finished"]) if w["finished"] else None,
+                        "failing": list(w["failing"]),
+                        "url": w["url"] or "%s/%s/actions" % (self._web(), w["repo"])})
+        return out
+
+    def _changed(self):
+        with self.lk:
+            sig = _csig(self._entries())
+        if sig != self.usig:
+            self.usig = sig
+            if self.notify:
+                try:
+                    self.notify()
+                except OSError:
+                    pass
+
+    # -- polling -------------------------------------------------------------------
+
+    def _get(self, path, etag, now):
+        """One GET. (status, json, lower-cased headers); status None after a rate
+        limit or an error, which also set the hold."""
+        self.requests += 1
+        try:
+            st, js, hd = self.gh._req(self.gh.API + path, etag=etag)
+        except Exception:              # offline, timeout, a body that is not JSON
+            st, js, hd = None, None, {}
+        h = {k.lower(): v for k, v in (hd or {}).items()}
+        try:
+            self.every = max(self.POLL_S, float(h.get("x-poll-interval") or 0))
+        except ValueError:
+            pass
+        limited = st == 429 or (st == 403 and (h.get("x-ratelimit-remaining") == "0"
+                                               or "retry-after" in h))
+        if st in (200, 304) or (st in self.GONE + (403,) and not limited):
+            self.fails = 0
+            return st, js, h
+        if limited:
+            try:
+                if "retry-after" in h:
+                    self.hold = now + float(h["retry-after"])
+                else:
+                    self.hold = max(now + self.POLL_S, float(h.get("x-ratelimit-reset") or 0) + 1)
+            except ValueError:
+                self.hold = now + 60.0
+        else:
+            self.fails += 1
+            self.hold = now + min(self.BACKOFF_MAX, self.POLL_S * 2 ** (self.fails - 1))
+        return None, None, h
+
+    def _has_ci(self, repo, now):
+        c = self.wf.get(repo)
+        if c and now - c[0] < self.WF_EVERY:
+            return c[1]
+        st, js, _ = self._get("/repos/%s/actions/workflows?per_page=100" % repo, None, now)
+        if st == 200 and isinstance(js, dict):
+            has = any(x.get("state") == "active" and not str(x.get("path") or "").startswith("dynamic/")
+                      for x in js.get("workflows") or ())
+        elif st in self.GONE + (403,):
+            has = False
+        else:
+            return None
+        self.wf[repo] = (now, has)
+        return has
+
+    def _drop(self, w):
+        with self.lk:
+            if self.w.get(self._key(w)) is w:
+                del self.w[self._key(w)]
+
+    def _poll(self, now):
+        try:
+            with self.lk:
+                todo = [w for w in self.w.values() if not w["final"] and w["due"] <= now]
+            for w in sorted(todo, key=lambda w: -w["started"]):
+                if now < self.hold:
+                    break
+                self._poll_one(w, now)
+        except Exception:  # a schema change: keep the last reading
+            pass
+        finally:
+            self.busy = False
+        self._changed()
+
+    def _poll_one(self, w, now):
+        import urllib.parse
+        repo = w["repo"]
+        w["due"] = now + self.every
+        has = self._has_ci(repo, now)
+        if has is None:
+            return
+        if not has:
+            return self._drop(w)
+        if not w["sha"]:
+            st, js, _ = self._get("/repos/%s/git/ref/heads/%s" % (repo, urllib.parse.quote(w["branch"])),
+                                  None, now)
+            sha = ((js or {}).get("object") or {}).get("sha") if st == 200 and isinstance(js, dict) else None
+            if st in self.GONE + (403,) or (st == 200 and not (sha and self.SHA.fullmatch(sha))):
+                return self._drop(w)
+            if not sha:
+                return
+            with self.lk:
+                if self.w.pop(self._key(w), None) is not w:
+                    return                     # replaced meanwhile
+                w["sha"] = sha
+                k = self._key(w)
+                if k in self.w:                # its push is watched already
+                    self.w[k]["trigger"] = "merge"
+                    return
+                self.w[k] = w
+        w["ok"] = True
+        st, js, h = self._get("/repos/%s/actions/runs?head_sha=%s&per_page=100" % (repo, w["sha"]),
+                              w["etag"], now)
+        if st in self.GONE + (403,):
+            return self._drop(w)
+        if st is None:
+            return
+        if st == 200 and isinstance(js, dict):
+            w["etag"] = h.get("etag")
+            w["runs"] = [{"key": "%s.%s" % (r.get("id"), r.get("run_attempt") or 1), "id": r.get("id"),
+                          "name": r.get("name") or "", "status": r.get("status"),
+                          "conclusion": r.get("conclusion"), "created": iso_t(r.get("created_at")),
+                          "updated": iso_t(r.get("updated_at")), "url": r.get("html_url")}
+                         for r in js.get("workflow_runs") or ()]
+        w["polled"] = True
+        for r in w["runs"]:
+            if r["status"] == "completed" and r["conclusion"] in self.FAIL and r["key"] not in w["jobs"]:
+                st, js, _ = self._get("/repos/%s/actions/runs/%s/jobs?per_page=100" % (repo, r["id"]),
+                                      None, now)
+                if st == 200 and isinstance(js, dict):
+                    w["jobs"][r["key"]] = [j.get("name") for j in js.get("jobs") or ()
+                                           if j.get("conclusion") in self.FAIL] or [r["name"]]
+                elif st is None:
+                    break                      # held: named on the next poll
+                else:
+                    w["jobs"][r["key"]] = [r["name"]]
+        self._judge(w, now)
+
+    def _judge(self, w, now):
+        runs = sorted(w["runs"], key=lambda r: r["created"])
+        done = [r for r in runs if r["status"] == "completed"]
+        failed = [r for r in done if r["conclusion"] in self.FAIL]
+        up = {"total": len(runs), "done": len(done), "final": False, "finished": None,
+              "failing": [n for r in failed for n in w["jobs"].get(r["key"], [r["name"]])],
+              "url": (failed[0]["url"] if failed else runs[-1]["url"]) if runs else None}
+        if not runs:
+            up["state"] = "waiting"
+        elif len(done) < len(runs):
+            up["state"] = "running" if done or any(r["status"] == "in_progress" for r in runs) else "waiting"
+        elif now - w["started"] < self.LATE_S:
+            up["state"] = "running"            # every run done, but another may yet be created
+        else:
+            up["final"] = True
+            up["state"] = ("failed" if failed else
+                           "cancelled" if any(r["conclusion"] == "cancelled" for r in done) else "passed")
+            up["finished"] = max((r["updated"] for r in runs if r["updated"]), default=now)
+        with self.lk:                          # get() reads the entries on another thread
+            w.update(up)
 
 
 class Feed:
@@ -1999,6 +2378,8 @@ class Feed:
         self.hist = History()
         self.weather = Weather()
         self.github = GitHub()
+        self.ci = CI(self.github)
+        self.github.on_events = self.ci.saw
         self.sj = {}               # sessions json path -> (mtime, parsed)
         self.mains = {}            # sid -> transcript path ("" = not found yet)
         self.miss = {}             # sid -> last failed lookup
@@ -2469,12 +2850,12 @@ class Feed:
                 "tokens": self.ledger.tokens(now), "events": self.events()}
 
     def snapshot(self, force=False, want=None, claude=None):
-        """Every block (want None: --once, --stream), or only the blocks in `want`
+        """Every block but the opt-in ones (want None: --stream), or only the blocks in `want`
         (--serve: the union of what the subscribers due now asked for). The claude
         block is always computed; `claude` passes one computed already."""
         c0 = time.perf_counter()
         now = time.time()
-        want = BLOCKS if want is None else want
+        want = ALL if want is None else want
         machine = "sys" in want or "hist" in want
         self.sys.tick(force, machine=machine, top="sys" in want)
         if claude is None:
@@ -2497,8 +2878,13 @@ class Feed:
         if "weather" in want:
             # --once waits for a fetch only when there is no cached reading at all.
             snap["weather"] = self.weather.get(now, wait=force and self.weather.data is None)
-        if "github" in want:
-            snap["github"] = self.github.get(now, wait=force)
+        if "github" in want or "ci" in want:
+            # ci needs the events poll (its trigger), not the calendar
+            gh = self.github.get(now, wait=force, calendar="github" in want)
+            if "github" in want:
+                snap["github"] = gh
+        if "ci" in want:
+            snap["ci"] = self.ci.get(now, wait=force)
         if "claude" in want:
             snap["claude"] = claude
         if "analytics" in want:
@@ -2621,7 +3007,7 @@ def run_once(pretty):
     wait = 1.0 - (time.monotonic() - t0)
     if wait > 0:
         time.sleep(wait)                  # rates need a second baseline
-    print(_dump(f.snapshot(force=True), pretty))
+    print(_dump(f.snapshot(force=True, want=BLOCKS), pretty))
 
 
 def run_analytics(pretty):
@@ -2819,6 +3205,7 @@ class _Sub:
         self.sticky = {}         # block path -> the encoding it was last sent
         self.sig = None          # the session signature it was last sent (_sig)
         self.usig = None         # and its urgent part (_usig), which alone pushes
+        self.csig = None         # the ci states it was last sent (_csig), while it wants ci
         self.hist_t = None       # the newest hist sample it was last sent
         self.out = b""           # what is left of the line going out
         self.inb = b""
@@ -2844,6 +3231,12 @@ def _usig(claude):
                       sort_keys=True, separators=(",", ":"))
 
 
+def _csig(ci):
+    """The ci block's urgent part, the same rule as _usig: a watch came, went, or changed
+    state. Its done count, failing jobs or url wait for the subscriber's next period."""
+    return json.dumps([[c["repo"], c["sha"], c["state"]] for c in ci or ()], separators=(",", ":"))
+
+
 class Serve:
     """kiln-feed.py --serve: one Feed for every subscriber on SOCK_PATH."""
 
@@ -2863,6 +3256,7 @@ class Serve:
         self.ev_last = -1e9
         self.idle = True
         self.pushes = 0
+        self.wake_r = self.wake_w = None  # a pipe CI's poll thread writes to: a ci state moved
 
     # -- the socket ------------------------------------------------------------
 
@@ -2894,7 +3288,18 @@ class Serve:
         self.lsock = s
         self.ino = os.stat(self.path).st_ino
         self._kev(s.fileno(), select.KQ_FILTER_READ, select.KQ_EV_ADD)
+        self.wake_r, self.wake_w = os.pipe()
+        for fd in (self.wake_r, self.wake_w):
+            os.set_blocking(fd, False)
+        self._kev(self.wake_r, select.KQ_FILTER_READ, select.KQ_EV_ADD)
         return True
+
+    def wake(self):
+        """From another thread: run the loop now (CI's poll thread, on a state change)."""
+        try:
+            os.write(self.wake_w, b"x")
+        except (BlockingIOError, OSError, TypeError):
+            pass                         # already woken (pipe full), or closed
 
     def close(self):
         for s in list(self.subs.values()):
@@ -2909,6 +3314,13 @@ class Serve:
                 pass
         for fd in list(self.watch):
             self._unwatch(fd)
+        for fd in (self.wake_r, self.wake_w):
+            if fd is not None:
+                try:
+                    os.close(fd)
+                except OSError:
+                    pass
+        self.wake_r = self.wake_w = None
         if self.lockfd is not None:
             os.close(self.lockfd)
             self.lockfd = None
@@ -2974,10 +3386,10 @@ class Serve:
             want = set()
             for a in args:
                 for b in a.split(","):
-                    want |= set(BLOCKS) if b == "all" else {b} & set(BLOCKS)
+                    want |= set(ALL) if b == "all" else {b} & set(BLOCKS)
             if want == s.want:
                 return
-            s.want, s.sticky, s.sig, s.usig, s.hist_t = want, {}, None, None, None
+            s.want, s.sticky, s.sig, s.usig, s.csig, s.hist_t = want, {}, None, None, None, None
             s.due = now                  # a whole line at once
             if want & {"sys", "hist"} and time.time() - self.f.sys.machine_at > MACHINE_COLD_S:
                 # Machine rates are differences: base them now and send a moment later,
@@ -3020,6 +3432,9 @@ class Serve:
                 "fill_at": round(self.f.sys.fill_at, 1) or None,   # the slow ps (Sys.rows)
                 "analytics_at": round(self.f.last["analytics"], 1) if "analytics" in self.f.last else None,
                 "watching": {"files": len(self.watch), "pids": len(self.pids)},
+                # CI watches open (not yet final) and the GitHub requests they have made.
+                "ci": {"open": sum(1 for w in list(self.f.ci.w.values()) if not w["final"]),
+                       "requests": self.f.ci.requests},
                 "subs": [{"name": s.name, "want": sorted(s.want),
                           "period_ms": round(s.period * 1000), "lines": s.lines,
                           "skipped": s.skipped, "since": round(s.since, 1)}
@@ -3153,6 +3568,8 @@ class Serve:
         if "claude" in s.want:
             s.sig = sig
             s.usig = _usig(snap["claude"])
+        if "ci" in s.want:
+            s.csig = _csig(snap.get("ci"))
         s.lines += 1
         self._queue(s, (json.dumps(line, separators=(",", ":")) + "\n").encode())
 
@@ -3183,16 +3600,19 @@ class Serve:
 
     def _push(self, now):
         """Between periods: the claude block now, and a line to each subscriber
-        whose sessions it changes."""
+        whose sessions it changes, or (wanting ci) whose ci states it changes."""
         self.ev_due = None
         self.ev_last = now
-        subs = [s for s in self.subs.values() if "claude" in s.want]
+        subs = [s for s in self.subs.values() if s.want & {"claude", "ci"}]
         if not subs:
             return
         claude = self.f.claude(time.time())
         self._sync(claude)
         sig, usig = _sig(claude), _usig(claude)
-        targets = [s for s in subs if s.sig != sig and s.usig != usig]
+        csig = _csig(self.f.ci.get(time.time())) if any("ci" in s.want for s in subs) else None
+        targets = [s for s in subs
+                   if ("claude" in s.want and s.sig != sig and s.usig != usig)
+                   or ("ci" in s.want and s.csig != csig)]
         if targets:
             self.pushes += 1
             self._emit(targets, now, claude, sig)
@@ -3227,6 +3647,13 @@ class Serve:
                 elif fl == select.KQ_FILTER_READ:
                     if ev.ident == lfd:
                         self._accept()
+                    elif ev.ident == self.wake_r:
+                        try:
+                            while os.read(self.wake_r, 64):
+                                pass
+                        except (BlockingIOError, OSError):
+                            pass
+                        ctl = True           # a ci state moved: _push compares _csig
                     elif ev.ident in self.subs:
                         self._readable(self.subs[ev.ident], now)
                 elif fl == select.KQ_FILTER_WRITE:
@@ -3294,6 +3721,7 @@ def run_serve():
     f = None
     try:
         f = srv.f = Feed()
+        f.ci.notify = srv.wake
         f.sys.ps_async = True
         f.ledger.load()
         f.chime.poll()

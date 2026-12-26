@@ -163,6 +163,39 @@ Also gone: each return to the desktop past the 120 s grace used to start a new c
 0.15 CPU-seconds and 0.6 s before its first line (measured three times). Now KilnWall subscribes,
 and its first line comes at once, or 0.5 s later when machine rates need a fresh baseline.
 
+## CI after a push or merge (`ci`, opt-in)
+
+A subscriber that sends `want claude ci` (or `want all ci`) also gets a `ci` list: GitHub
+Actions for the token owner's latest pushes and merges, so a notch can show "CI 3/5 · 2:10" and
+a failure naming the job. `want all` leaves it out, so KilnWall gets none unless it asks.
+
+```
+"ci": [ { "repo": "owner/name", "sha": "abc1234", "branch": "main", "trigger": "push"|"merge",
+          "state": "waiting"|"running"|"passed"|"failed"|"cancelled",
+          "done": 3, "total": 5, "started": <epoch s>, "finished": <epoch s or null>,
+          "failing": ["build (macos)"], "url": "<the failing or latest run's page>" } ]
+```
+
+- **Trigger.** The github block's events poll (every 60 s, `If-None-Match`; a 304 is free)
+  runs while anyone wants github or ci. A new `PushEvent` to a branch opens a watch for its head
+  sha. A pull request merged on GitHub writes no `PushEvent` for the person merging (measured: a
+  squash-merge listed only a `PullRequestEvent` "merged", with no merge sha in it), so that
+  event opens one too, on the base branch's head (one `git/ref` read). A repo with no active
+  workflow (one `actions/workflows` read per repo per hour) opens nothing.
+- **Poll.** Only while a watch is open and a subscriber wants ci: `actions/runs?head_sha=`
+  with `If-None-Match` every 20 s (longer if GitHub sends `X-Poll-Interval`), plus one
+  `runs/<id>/jobs` per failed run to name its jobs. A rate limit holds every request until
+  `Retry-After` or `X-RateLimit-Reset`; other errors back off, doubling up to 10 min.
+- **Stop.** Final when every run has completed and the push is 60 s old (runs can appear up to
+  a minute late); then nothing more is asked. No run in 3 min, or still running at 45 min:
+  dropped. A finished entry stays 10 min.
+- **Pushed.** A watch coming, going or changing state is pushed between periods, as a session
+  state is; a done count waits for the period.
+- **Cost.** No watch open: no request beyond the events poll. A watch costs the workflows read
+  (hourly per repo), one runs read every 20 s while it is open (a 304 when nothing moved, free),
+  and one jobs read per failed run. The events list can lag a push: GitHub does not promise
+  it in real time, so a watch opens on the first poll that lists the push.
+
 ## Install
 
 ```sh
@@ -189,3 +222,9 @@ names and resident sizes for the user's own processes, and about 100% for a proc
 core. And the fill of other users' rows: no `ps` fork without the sys block (counted at
 `subprocess.run`), one with it, pid 1's memory filled in, cpu% as the CPU-time delta between two
 fills, a reused pid or a stale fill left out. CI runs it on macOS.
+
+`tests/feed_ci_test.py` holds the ci block to a fake GitHub on 127.0.0.1: waiting, running 1/3,
+3/3 passed; a failure naming its job; a run created late; 304s on unchanged answers; a rate
+limit and errors backing off; no request after a watch closes, with no watch open, or for a repo
+with no workflow; a merge watching its base branch; and, under `--serve`, ci left out of `all`
+and a state change pushed.
