@@ -24,7 +24,9 @@ the feed schema, the performance budget and the dev tools.
 
 - Folders whose names start with `_` are not designs.
 - A design folder holds `index.html` and its own assets, plus `design.json`:
-  `{"name": "Glass Control Room", "order": 1}`.
+  `{"name": "Glass Control Room", "order": 1}`. Add `"sky": true` if the real sky fills the
+  page behind everything: the macOS desktop picture then keeps one picture for night, one for
+  twilight and one for day, instead of one for all.
 - `index.html` loads `../_shared/kiln-runtime.js` before its own scripts.
 - Presets live in a `config.js` at the top of the folder. Editing any file in the designs
   folder live-reloads the wallpaper, so never write scratch output there.

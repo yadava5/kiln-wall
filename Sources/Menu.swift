@@ -84,6 +84,8 @@ struct MenuState {
     var appearance: Appearance
     var tempUnit: TempUnit
     var showInMenuBar = false
+    // macOS no longer takes the desktop pictures it is given (StuckTracker): one line says so.
+    var desktopPictureStuck = false
 }
 
 @MainActor
@@ -135,6 +137,9 @@ final class KilnMenu: NSObject, NSMenuDelegate {
     private let matchTile = ToggleTileView(symbol: "photo.fill.on.rectangle.fill", title: "Match", label: "Match the macOS wallpaper to the design",
                                            tip: "Keep the macOS desktop picture matched to the live wallpaper")
     private let loginTile = ToggleTileView(symbol: "power", title: "Login", label: "Launch at login", tip: "Launch KilnWall at login")
+    static let stuckNotice = "macOS stopped updating the desktop picture. To restart its wallpaper service, run this in Terminal: killall WallpaperAgent"
+    private let notice = label(MenuMetrics.smallFont, MenuMetrics.dimText)
+    private var noticeRow: RowView?
     private let gridItem = NSMenuItem()
     private let menuBarBox = NSButton(checkboxWithTitle: "Show in menu bar", target: nil, action: nil)
     private var rows: [NSView] = []
@@ -169,6 +174,17 @@ final class KilnMenu: NSObject, NSMenuDelegate {
             toggles.place(tile)
         }
         add(toggles)
+        // Only while macOS is stuck. The command can be selected and copied from the window.
+        notice.stringValue = Self.stuckNotice
+        notice.maximumNumberOfLines = 0
+        notice.lineBreakMode = .byWordWrapping
+        notice.isSelectable = host == .window
+        notice.frame = NSRect(x: MenuMetrics.edge + 2, y: 0, width: MenuMetrics.content - 4, height: 0)
+        notice.frame.size.height = notice.sizeThatFits(NSSize(width: notice.frame.width, height: .greatestFiniteMagnitude)).height
+        let noticeRow = RowView(height: notice.frame.height, above: MenuMetrics.gap).placing(notice)
+        add(noticeRow)
+        self.noticeRow = noticeRow
+        showNotice(false)
         let footer = FooterView()
         footer.setFrameOrigin(NSPoint(x: MenuMetrics.edge, y: 0))
         let footerRow = RowView(height: 24, above: MenuMetrics.gap, below: 5).placing(footer)
@@ -227,7 +243,7 @@ final class KilnMenu: NSObject, NSMenuDelegate {
     // menu pads above and below them.
     private func layoutPanel() {
         var y: CGFloat = 5
-        for row in rows {
+        for row in rows where !row.isHidden {
             row.setFrameOrigin(NSPoint(x: 0, y: y))
             y += row.frame.height
         }
@@ -235,6 +251,17 @@ final class KilnMenu: NSObject, NSMenuDelegate {
         guard size != panel.frame.size else { return }
         panel.setFrameSize(size)
         didResize()
+    }
+
+    // The menu hides the row's item; the window closes the gap.
+    private func showNotice(_ on: Bool) {
+        guard let noticeRow, noticeRow.isHidden == on else { return }
+        noticeRow.isHidden = !on
+        if host == .menu {
+            menu.items.first { $0.view === noticeRow }?.isHidden = !on
+        } else if noticeRow.superview != nil {
+            layoutPanel()
+        }
     }
 
     @objc private func menuBarBoxChanged() {
@@ -288,6 +315,7 @@ final class KilnMenu: NSObject, NSMenuDelegate {
         matchTile.isOn = now.matchDesktop
         loginTile.isOn = now.launchAtLogin
         menuBarBox.state = now.showInMenuBar ? .on : .off
+        showNotice(now.desktopPictureStuck)
     }
 
     // A line reached the page: the status light pulses, at most every 0.6 s so a 100 ms feed

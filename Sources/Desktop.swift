@@ -49,6 +49,23 @@
 // snapshot (up to one a minute) before. The price: the desktop picture, seen in Mission Control
 // and Space transitions, can show data up to lookRefresh old, though always of the right look.
 //
+// A design whose ground is the real sky (Designs.hasSky) has one such file per part of the day,
+// look-<display>@<design>@<light|dark>@<night|twilight|day>.jpg (DayPart): with one file, a slide
+// to the desktop at noon showed last night's sky (seen 2026-12-26). Each part's file follows the
+// same rule, so going from day to night and back sets known paths with known mtimes and renders
+// nothing new. Without sunrise and sunset, or for an older picture whose sky's time is not known,
+// the look's partless file is used, as before.
+//
+// The worst case, at 3024x1964 with every file seen every week: 52 refreshes a year x 17.8 MB is
+// 930 MB a year per file and display. One file per look: 930 MB. A look with a sky: 2,800 MB
+// (three parts), or 3,700 MB if its partless file is also seen every week. A design's look
+// changing with the sun ("auto") has four files in use, night, day and a light and a dark
+// twilight: 3,700 MB. Refreshing one file at each part of the day instead (four new mtimes a day)
+// would be 26,000 MB. An edit to a design's files costs one more render of each of its files.
+//
+// setDesktopImageURL returning without an error does not mean macOS took the picture: see
+// StuckTracker (DesktopRules.swift) and scheduleReadBack.
+//
 // The user's own picture is saved per display (OriginalDesktop, settings.json) before the first
 // change and put back on Quit and when matching is switched off. A test instance
 // (KILNWALL_TEST_HOME) never sets or restores it: it logs what it would have set.
@@ -120,14 +137,18 @@ final class DesktopMatcher {
     // A snapshot asked for: a picture of the page told `look` (auto, light or dark), good only
     // while `isCurrent()` says the page still shows it. The file is tagged with the light or dark
     // look it shows. `completion` gets the file written (whether or not it was set), or nil.
+    // `skyTime`: the time (epoch seconds) of the last state the page was sent, so of the sky it
+    // shows; not the clock's, as a page loaded under a cover draws the last state from disk.
     struct Request {
         let reason: String
         let look: Look
+        let skyTime: Double?
         let isCurrent: () -> Bool
         var completion: (URL?) -> Void = { _ in }
     }
 
-    var enabled: Bool
+    // Switched off, nothing is set, so there is nothing for macOS to take or not.
+    var enabled: Bool { didSet { if !enabled { tracker = StuckTracker() } } }
     private let encoder = DispatchQueue(label: "io.github.yadava5.kilnwall.desktop", qos: .utility)
     // One update in flight per display; a request meanwhile is held (the latest) and run after.
     private var inFlight: [CGDirectDisplayID: Int] = [:]
@@ -140,9 +161,33 @@ final class DesktopMatcher {
     private let webViewFor: (CGDirectDisplayID) -> WKWebView?
     private let testInstance = TestHome.url != nil
 
+    // Wired by main.swift. The feed's last sunrise and sunset (epoch seconds), if it has weather.
+    var sun: () -> (sunrise: Double, sunset: Double)? = { nil }
+    // The wallpaper is running and in view on this display, so a set reaches the desktop the user
+    // is looking at.
+    var inView: (CGDirectDisplayID) -> Bool = { _ in false }
+    // macOS stopped taking pictures, or takes them again (`stuck`).
+    var onStuckChange: () -> Void = {}
+    var stuck: Bool { tracker.stuck }
+
+    // Whether macOS took a set (StuckTracker): asked once, this long after it.
+    private static let readBackAfter: TimeInterval = 5
+    // The answer is dropped if the Space changes this soon after it: the notification comes only
+    // when the slide ends.
+    private static let spaceSettle: TimeInterval = 2
+    private static let service = "com.apple.wallpaper.agent"
+    private var tracker = StuckTracker()
+    private var readBack: [CGDirectDisplayID: DispatchWorkItem] = [:]
+    private var spaceChanges = 0
+
     init(enabled: Bool, webViewFor: @escaping (CGDirectDisplayID) -> WKWebView?) {
         self.enabled = enabled
         self.webViewFor = webViewFor
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.spaceChanges += 1 }
+        }
     }
 
     // MARK: Updating
@@ -224,7 +269,7 @@ final class DesktopMatcher {
                             case .success(let written):
                                 let url = written.url
                                 if request.isCurrent() {
-                                    self.set(display, url, look: written.shown, reason: reason, detail: String(
+                                    self.set(display, url, look: written.shown, skyTime: request.skyTime, reason: reason, detail: String(
                                         format: "%@; %d bytes; JPEG encode + write %.1f ms%@", written.how, written.bytes, encodeMs,
                                         written.redrawn ? " (redrawn to fit)" : ""))
                                 } else {
@@ -252,7 +297,7 @@ final class DesktopMatcher {
     func setPicture(_ display: CGDirectDisplayID, _ picture: DesktopPicture, reason: String) {
         guard let look = picture.look else { return }
         let age = Double(Int(Date().timeIntervalSince1970 * 1000) - picture.ms) / 1000
-        set(display, picture.url, look: look, reason: reason, detail: String(format: "an older picture of it, %.0f s old", age))
+        set(display, picture.url, look: look, skyTime: nil, reason: reason, detail: String(format: "an older picture of it, %.0f s old", age))
     }
 
     // No picture of the look yet: a plain field of its background colour, never another design.
@@ -272,7 +317,7 @@ final class DesktopMatcher {
                     switch result {
                     case .success:
                         guard isCurrent() else { return log("desktop: display \(display) solid for \(look) not set: the page changed meanwhile") }
-                        self.set(display, url, look: look, reason: reason, detail: "a solid #\(hex), no picture of it yet")
+                        self.set(display, url, look: look, skyTime: nil, reason: reason, detail: "a solid #\(hex), no picture of it yet")
                     case .failure(let problem):
                         log("desktop: display \(display): \(problem.message)")
                     }
@@ -282,18 +327,16 @@ final class DesktopMatcher {
     }
 
     // Every use of the desktop picture is logged with the look it shows.
-    private func set(_ display: CGDirectDisplayID, _ url: URL, look: Look, reason: String, detail: String) {
+    // `skyTime`: see Request; nil for a picture whose sky's time is not known.
+    private func set(_ display: CGDirectDisplayID, _ url: URL, look: Look, skyTime: Double?, reason: String, detail: String) {
         // Switched off (or the display went) while the snapshot was being written.
         guard enabled, let screen = Self.screen(display) else { return }
-        if testInstance {
-            lastSet[display] = url.lastPathComponent
-            return log("desktop: test instance, display \(display) NOT set (would be \(url.lastPathComponent), design \(look.design), appearance \(look.appearance); \(detail)) (\(reason))")
-        }
-        guard saveOriginal(display, screen) else { return }
         let started = DispatchTime.now().uptimeNanoseconds
         let solid = url.lastPathComponent.hasSuffix("@solid.jpg")
-        let file = Self.lookURL(display, look, solid: solid)
+        let part = solid ? nil : dayPart(display, look, skyTime: skyTime)
+        let file = Self.lookURL(display, look, part: part, solid: solid)
         let stale = Self.staleness(file, look)
+        guard testInstance || saveOriginal(display, screen) else { return }
         // Always set, even when unchanged: the picture is per Space, and the same path and mtime
         // is the same BMP in the agent's cache, so a repeat costs nothing there.
         do {
@@ -301,6 +344,10 @@ final class DesktopMatcher {
                 try? FileManager.default.removeItem(at: file)
                 try FileManager.default.copyItem(at: url, to: file)  // an APFS clone, the snapshot's mtime
                 log("desktop: display \(display) look file \(file.lastPathComponent) replaced (\(stale))")
+            }
+            if testInstance {  // its look files are in its own folder
+                lastSet[display] = url.lastPathComponent
+                return log("desktop: test instance, display \(display) NOT set (would be \(file.lastPathComponent), \(stale == nil ? "unchanged" : "from \(url.lastPathComponent)"), design \(look.design), appearance \(look.appearance); \(detail)) (\(reason))")
             }
             try NSWorkspace.shared.setDesktopImageURL(file, for: screen, options: [
                 .imageScaling: NSImageScaling.scaleProportionallyUpOrDown.rawValue,
@@ -313,13 +360,22 @@ final class DesktopMatcher {
         log(String(format: "desktop: set display %u to %@ (%@), design %@, appearance %@; %@, set %.1f ms (%@)",
                    display, file.lastPathComponent, stale == nil ? "unchanged" : "from \(url.lastPathComponent)",
                    look.design, look.appearance, detail, Self.ms(since: started), reason))
+        scheduleReadBack(display, file.lastPathComponent)
     }
 
-    // The one file a look is shown from as the desktop picture. Not a DesktopPicture name, so
-    // pictures() and prune() never see it.
-    nonisolated static func lookURL(_ display: CGDirectDisplayID, _ look: Look, solid: Bool) -> URL {
-        let design = look.design.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "_"
-        return folder.appendingPathComponent("look-\(display)@\(design)@\(look.appearance)\(solid ? "@solid" : "").jpg")
+    // The file a look is shown from as the desktop picture, one per part of the day for a design
+    // with a sky (LookFile).
+    nonisolated static func lookURL(_ display: CGDirectDisplayID, _ look: Look, part: DayPart?, solid: Bool) -> URL {
+        folder.appendingPathComponent(LookFile.name(display: display, design: look.design, appearance: look.appearance, part: part, solid: solid))
+    }
+
+    // Which part of the day's file to set for a picture whose sky is of `skyTime` (LookFile.part).
+    private func dayPart(_ display: CGDirectDisplayID, _ look: Look, skyTime: Double?) -> DayPart? {
+        guard Designs.hasSky(look.design), let sun = sun() else { return nil }
+        let part = { (t: Double) in DayPart.at(t, sunrise: sun.sunrise, sunset: sun.sunset) }
+        guard let now = part(Date().timeIntervalSince1970) else { return nil }
+        return LookFile.part(now: now, pictured: skyTime.flatMap(part),
+                             nowReady: Self.staleness(Self.lookURL(display, look, part: now, solid: false), look) == nil)
     }
 
     // Why the look file must be replaced, or nil if it may be set as it is.
@@ -344,6 +400,88 @@ final class DesktopMatcher {
                newest.map({ date > $0 }) ?? true { newest = date }
         }
         return newest
+    }
+
+    // MARK: Did macOS take it?
+
+    // setDesktopImageURL reports no error when the wallpaper service is broken (StuckTracker), so
+    // each set made on a desktop in view is read back once. In this process desktopImageURL can
+    // still return the picture from before the set, so a mismatch is asked again of a new process
+    // (`--desktop-picture`, main.swift), which reads what macOS holds. While all is well the first
+    // answer matches and no process starts. No permission is involved, and no polling: nothing
+    // happens here without a set.
+    private func scheduleReadBack(_ display: CGDirectDisplayID, _ file: String) {
+        note(tracker.service(NSRunningApplication.runningApplications(withBundleIdentifier: Self.service).first?.processIdentifier))
+        readBack.removeValue(forKey: display)?.cancel()
+        guard inView(display) else { return }
+        let at = Date(), space = spaceChanges
+        // The desktop picture is per Space: past a change, or covered, the answer is of another.
+        let same = { [weak self] in self.map { $0.enabled && $0.spaceChanges == space && $0.inView(display) } ?? false }
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.readBack[display] = nil
+                guard same(), let screen = Self.screen(display) else { return }
+                if NSWorkspace.shared.desktopImageURL(for: screen)?.lastPathComponent == file {
+                    return self.note(self.tracker.read(set: file, shown: file, at: at))
+                }
+                Self.askNewProcess(display) { url in
+                    DispatchQueue.main.asyncAfter(deadline: .now() + Self.spaceSettle) {
+                        MainActor.assumeIsolated {
+                            guard same(), let url else { return }
+                            log("desktop: display \(display) read back by a new process: \(url.lastPathComponent), \(url.lastPathComponent == file ? "as set" : "not \(file), which was set")")
+                            self.note(self.tracker.read(set: file, shown: Self.isOurs(url) ? url.lastPathComponent : nil, at: at))
+                        }
+                    }
+                }
+            }
+        }
+        readBack[display] = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.readBackAfter, execute: work)
+    }
+
+    private func note(_ change: StuckTracker.Change?) {
+        switch change {
+        case .stuck:
+            logError("desktop: macOS stopped updating the desktop picture: \(StuckTracker.sets) sets or more were accepted and not shown. Its wallpaper service needs a restart: killall WallpaperAgent")
+        case .works:
+            log("desktop: macOS updates the desktop picture again")
+        case nil:
+            return
+        }
+        onStuckChange()
+    }
+
+    // This binary with `--desktop-picture <display>`: it prints the picture's URL and exits.
+    // `done` runs on the main queue, with nil if there was no usable answer.
+    nonisolated private static func askNewProcess(_ display: CGDirectDisplayID, _ done: @escaping @MainActor (URL?) -> Void) {
+        let process = Process(), pipe = Pipe()
+        process.executableURL = Bundle.main.executableURL
+        process.arguments = ["--desktop-picture", String(display)]
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = pipe
+        process.standardError = FileHandle.nullDevice
+        process.terminationHandler = { process in
+            let text = String(decoding: pipe.fileHandleForReading.availableData, as: UTF8.self)
+            let url = process.terminationStatus == 0 ? URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)) : nil
+            DispatchQueue.main.async { MainActor.assumeIsolated { done(url) } }
+        }
+        do {
+            try process.run()
+        } catch {
+            return log("desktop: cannot ask a new process for the desktop picture: \(error.localizedDescription)")
+        }
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 5) {
+            if process.isRunning { process.terminate() }
+        }
+    }
+
+    // `--desktop-picture <display>`: nothing of the wallpaper starts.
+    static func printPicture(_ display: String) -> Int32 {
+        guard let id = CGDirectDisplayID(display), let screen = screen(id),
+              let url = NSWorkspace.shared.desktopImageURL(for: screen) else { return 1 }
+        print(url.absoluteString)
+        return 0
     }
 
     // MARK: The user's own picture
