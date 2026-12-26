@@ -44,6 +44,10 @@ jobs:
       - name: shared feed protocol
         timeout-minutes: 5
         run: /usr/bin/python3 -W ignore::ResourceWarning tests/feed_serve_test.py
+      # The ci block (CI watch after a push or merge) against a fake GitHub on 127.0.0.1.
+      - name: feed ci watch
+        timeout-minutes: 5
+        run: /usr/bin/python3 -W ignore::ResourceWarning tests/feed_ci_test.py
 
   # Every look replays the synthetic fixture in headless Chromium with zero page or console errors.
   designs:

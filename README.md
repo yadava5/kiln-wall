@@ -166,7 +166,8 @@ Sources/            the app: windows per display, the feed (shared socket or chi
 page/               the fallback page shown if no design folder exists
 designs/            the seven designs, plus _shared/ (runtime, synthetic fixture, dev tools)
 feed/               kiln-feed.py and its samplers (kiln-sample.py)
-tests/              feed_serve_test.py: the shared feed's protocol, against real subscribers
+tests/              feed_serve_test.py: the shared feed's protocol, against real subscribers;
+                    feed_ci_test.py: the ci block, against a fake GitHub
 demo/               the fixture generator and the render / error-count tools
 docs/               designing.md (the design contract and feed schema), shared-feed.md, media/
 scripts/            install.sh, install-agent.sh, scrub-check.sh
