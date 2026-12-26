@@ -465,8 +465,19 @@
         g += `<line x1="${x(weekStart).toFixed(1)}" y1="${y(0) - 2}" x2="${x(weekStart).toFixed(1)}" y2="${y(100)}" stroke="var(--claret)" stroke-dasharray="2 3"/>
           <text x="${(x(weekStart) - 5).toFixed(1)}" y="${y(0) - 6}" text-anchor="end" font-size="11" fill="var(--claret)">reset, ${clockShort(weekStart)}</text>`;
       }
+      // each run its own curve: a usage reset inside the week (Kiln.runs) holds the old one to
+      // it and starts the next from 0, on the same dashed line the week's reset gets
       const pts = (weekStart >= t0 ? [[x(weekStart), y(0)]] : []).concat(after.map((h) => [x(h[0]), y(h[2])]));
-      if (pts.length > 1) g += `<path d="${mono(pts)}" fill="none" stroke="var(--claret)" stroke-width="2.4"/>`;
+      let held = null;
+      for (const run of Kiln.runs(after, (h) => h[2])) {
+        const at = x(run[0][0]), ps = run.map((h) => [x(h[0]), y(h[2])]);
+        if (held != null) {
+          g += `<line x1="${at.toFixed(1)}" y1="${y(0) - 2}" x2="${at.toFixed(1)}" y2="${y(100)}" stroke="var(--claret)" stroke-dasharray="2 3"/>
+            <path d="M${ps[0][0].toFixed(1)} ${y(0)}V${ps[0][1].toFixed(1)}M${held[0].toFixed(1)} ${held[1].toFixed(1)}H${at.toFixed(1)}" fill="none" stroke="var(--claret)" stroke-width="2.4"/>`;
+        } else if (weekStart >= t0) ps.unshift([x(weekStart), y(0)]);
+        if (ps.length > 1) g += `<path d="${mono(ps)}" fill="none" stroke="var(--claret)" stroke-width="2.4"/>`;
+        held = ps[ps.length - 1];
+      }
       const lastY = after.length ? y(after[after.length - 1][2]) : y(L7.pct);
       g += `<line class="hold" x1="${pts.length ? pts[pts.length - 1][0].toFixed(1) : 0}" y1="${lastY.toFixed(1)}" y2="${y(L7.pct).toFixed(1)}" stroke="var(--claret)" stroke-width="2.4" stroke-dasharray="1 3"/>
         <circle class="head" r="3.5" cy="${y(L7.pct).toFixed(1)}" fill="var(--claret)"/>

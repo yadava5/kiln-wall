@@ -536,9 +536,10 @@
 
   // ---------- the week: burn-down from reset to reset ----------
   // x is the whole week (7 day ticks), y 0–100 %. The "even pace" guide runs from 0 % at
-  // the reset to 100 % at the next one; a hairline marks now. Every recorded reading
-  // (week_points ∪ limits.history) is a vertex; the hollow point at the reset is the
-  // previous week's last reading. The dashed projection appears only when `pace` is non-null.
+  // the reset to 100 % at the next one; a hairline marks now. Every recorded reading of the
+  // week is a step (Kiln.week); a rise with no readings is dotted, a usage reset drops on a
+  // hairline; the hollow point at the reset is the previous week's last reading. The dashed
+  // projection appears only when `pace` is non-null.
   function weekChart(L, lim, now, H) {
     const W = 228, ch = H - 16, t1 = L.resets_at, t0 = t1 - 7 * 86400, X = (t) => (t - t0) / (7 * 86400) * W, Y = (p) => 1 + (ch - 2) * (1 - p / 100);
     const hx = (v) => (Math.round(v * 2) / 2).toFixed(1);
@@ -546,16 +547,16 @@
     for (let d = 0; d <= 7; d++) r += `<rect x="${hx(d * W / 7)}" y="${ch - 3}" width="0.5" height="3" fill="var(--rule)"/>`;
     r += `<rect x="0" y="0" width="${W}" height="0.5" fill="var(--rule)" opacity=".5"/>`;
     r += `<path d="M0,${Y(0)}L${W},${Y(100)}" fill="none" stroke="var(--rule)" stroke-width="1" opacity=".8"/>`;
-    const pts = []; let prev = null, before = null;
-    for (const p of lim.week_points || []) { if (p[2] === "prev") prev = p[1]; else if (p[0] >= t0) pts.push([p[0], p[1]]); }
-    for (const h of lim.history || []) { if (h[0] < t0) before = h[2]; else if (h[0] <= now) pts.push([h[0], h[2]]); }
-    if (prev == null) prev = before;
-    pts.push([now, L.pct]); pts.sort((a, b) => a[0] - b[0]);
+    const w = Kiln.week(lim, now), prev = w ? w.prev : null;
     const nx = X(now), ny = Y(L.pct);
     r += `<rect x="${hx(nx - 0.5)}" y="${ny.toFixed(1)}" width="1" height="${(ch - ny).toFixed(1)}" fill="var(--rule)" opacity=".8"/>`;
     if (prev != null) r += `<circle cx="0" cy="${Y(prev).toFixed(1)}" r="2.5" fill="none" stroke="var(--sec)" stroke-width="1"/>`;
     weekChart.prev = prev;
-    r += `<path d="M${pts.map((p) => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join("L")}" fill="none" stroke="var(--gold)" stroke-width="1.5" stroke-linejoin="round"/>`;
+    if (w) {
+      if (w.gaps.length) r += `<path d="${Kiln.lines(w.gaps, X, Y)}" fill="none" stroke="var(--gold)" stroke-width="1.5" stroke-dasharray="0.1 3.5" stroke-linecap="round"/>`;
+      if (w.resets.length) r += `<path d="${Kiln.lines(w.resets.map((x) => [[x.t, x.from], [x.t, 0]]), X, Y)}" fill="none" stroke="var(--sec)" stroke-width="0.75" stroke-dasharray="2 2"/>`;
+      r += `<path d="${Kiln.lines(w.used, X, Y)}" fill="none" stroke="var(--gold)" stroke-width="1.5" stroke-linejoin="round"/>`;
+    }
     r += `<circle cx="${nx.toFixed(1)}" cy="${ny.toFixed(1)}" r="3" fill="var(--gold)"/>`;
     const fc = L.pace != null && L.projected != null;
     const out = fc && L.runout_at != null && L.runout_at < t1;

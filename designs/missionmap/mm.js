@@ -817,13 +817,14 @@
     add("path", { d: `M${X(start).toFixed(1)},${Y(0)}L${X(end).toFixed(1)},${Y(100)}`, fill: "none", stroke: C.idle, "stroke-width": 1, "stroke-dasharray": "2 3" });
     let tl = add("text", { x: 0, y: 7, "text-anchor": "start", "font-size": "10" }); tl.textContent = "% of the limit";
     tl = add("text", { x: W, y: 7, "text-anchor": "end", "font-size": "10" }); tl.textContent = "dotted: even";
-    let pts = lim.week_points;
-    if (!pts) { const h = lim.history || []; pts = h.filter((r) => r[0] >= start).map((r) => [r[0], r[2]]); const prev = h.filter((r) => r[0] < start).pop(); if (prev) pts.unshift([prev[0], prev[2], "prev"]); }
-    const prev = pts.find((p) => p[2] === "prev"), cur = pts.filter((p) => p[2] !== "prev");
-    if (prev) add("circle", { cx: X(start), cy: Y(prev[1]), r: 3, fill: C.bg, stroke: C.sec, "stroke-width": 1.5 });
-    if (cur.length) {
-      add("path", { d: cur.map((p, i) => (i ? "L" : "M") + X(p[0]).toFixed(1) + "," + Y(p[1]).toFixed(1)).join(""), fill: "none", stroke: C.m1, "stroke-width": 1.5, "stroke-linejoin": "round" });
-      const l = cur[cur.length - 1];
+    // used is solid; a rise with no readings is dotted; a usage reset drops on a hairline
+    const w = Kiln.week(lim, now);
+    if (w) {
+      if (w.prev != null) add("circle", { cx: X(start), cy: Y(w.prev), r: 3, fill: C.bg, stroke: C.sec, "stroke-width": 1.5 });
+      if (w.gaps.length) add("path", { d: Kiln.lines(w.gaps, X, Y), fill: "none", stroke: C.m1, "stroke-width": 1.5, "stroke-dasharray": "0.1 3.5", "stroke-linecap": "round" });
+      if (w.resets.length) add("path", { d: Kiln.lines(w.resets.map((r) => [[r.t, r.from], [r.t, 0]]), X, Y), fill: "none", stroke: C.sec, "stroke-width": 0.75, "stroke-dasharray": "2 2" });
+      add("path", { d: Kiln.lines(w.used, X, Y), fill: "none", stroke: C.m1, "stroke-width": 1.5, "stroke-linejoin": "round" });
+      const l = [now, L.pct];
       if (L.pace != null && L.projected != null) add("path", { d: `M${X(l[0]).toFixed(1)},${Y(l[1]).toFixed(1)}L${X(L.runout_at || end).toFixed(1)},${Y(L.runout_at ? 100 : L.projected).toFixed(1)}`, fill: "none", stroke: C.m1, "stroke-width": 1, "stroke-dasharray": "3 3" });
       add("circle", { cx: X(l[0]), cy: Y(l[1]), r: 2.5, fill: C.now });
     }

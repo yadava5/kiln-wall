@@ -186,7 +186,13 @@ is a free skip.
     five-hour window was live at that time.
   - `week_points[[t, pct]]`: every weekly reading of the current week, in order. A first
     `[t, pct, "prev"]` entry is the previous week's last reading. The series never dips
-    within a week.
+    within a week, except at a usage reset: `[t, pct, "reset"]` is the first reading after
+    one, and `resets_at` does not change.
+  - Draw the week with `Kiln.week(limits, now)`, not from `history`, which is only the last
+    24 h: from day two that leaves the start of the week a flat line. `Kiln.week` returns
+    stepped polylines: `used` (solid), `gaps` (usage rose with no reading for an hour or
+    more: draw it fainter) and `resets`. Usage only climbs, so a quiet stretch that ends at
+    the figure it began with is `used`, not a gap.
 - `claude.sessions[{sid, name, cwd, pid, kind, hosted, state, since, model, ctx_tokens,
   ctx_window, ctx_pct, out_15m, out_per_min[60], agents_running, ask, turn_open,
   last_activity, cc_status, up_s, cpu, rss}]`, newest first.
