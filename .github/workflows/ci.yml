@@ -44,6 +44,11 @@ jobs:
         run: |
           xcrun swiftc -swift-version 5 Sources/Visibility.swift tests/visibility/main.swift -o "$RUNNER_TEMP/visibility-test"
           "$RUNNER_TEMP/visibility-test"
+      # The desktop picture: its part of the day, its file, and noticing that macOS stopped taking it.
+      - name: desktop picture rules
+        run: |
+          xcrun swiftc -swift-version 5 Sources/DesktopRules.swift Sources/Settings.swift tests/desktop/main.swift -o "$RUNNER_TEMP/desktop-test"
+          "$RUNNER_TEMP/desktop-test"
       # The shared feed's protocol (kiln-feed.py --serve) against real subscribers in a scratch
       # HOME, with the python the app runs. macOS: the feed samples the machine through Mach/IOKit.
       - name: shared feed protocol

@@ -4,6 +4,7 @@
 //   xcrun swiftc -O -target arm64-apple-macos26.0 Sources/Menu.swift Sources/Settings.swift tools/menu-render/main.swift -o /tmp/menu-render
 //   /tmp/menu-render <out-dir> [--hover <design-id>] [--light running|covered|paused]
 //                    [--appearance auto|light|dark] [--temp-unit F|C] [--design <design-id>]
+//                    [--stuck yes]  the line shown while macOS takes no desktop pictures
 //
 // The custom rows are Menu.swift's own views, built by KilnMenu exactly as the app builds them.
 // The native rows are AppKit's own menu item views, taken from the menu's implementation
@@ -58,7 +59,8 @@ MainActor.assumeIsolated {
         designsFolder: "~/.config/kiln-wall/designs", hidden: false, pausedByYou: light == .paused,
         matchDesktop: true, launchAtLogin: false,
         appearance: option("--appearance").flatMap(Appearance.init(rawValue:)) ?? .auto,
-        tempUnit: option("--temp-unit").flatMap(TempUnit.init(rawValue:)) ?? .fahrenheit)
+        tempUnit: option("--temp-unit").flatMap(TempUnit.init(rawValue:)) ?? .fahrenheit,
+        desktopPictureStuck: option("--stuck") == "yes")
     let kiln = KilnMenu(min: 100, max: 1000, step: 100) { state }
     kiln.menuNeedsUpdate(kiln.menu)
     let menu = kiln.menu
@@ -71,7 +73,7 @@ MainActor.assumeIsolated {
     let width = menu.size.width
     print("menu size \(menu.size)")
     var rows: [(NSView, CGFloat)] = []
-    for (i, item) in menu.items.enumerated() {
+    for (i, item) in menu.items.enumerated() where !item.isHidden {
         if let view = item.view {
             rows.append((view, view.frame.height))
         } else if let view = make(impl, makeSel, i, nil)?.takeUnretainedValue() {
@@ -84,7 +86,7 @@ MainActor.assumeIsolated {
     if !subtitled.isEmpty {
         let extra = (menu.size.height - rows.reduce(10) { $0 + $1.1 }) / CGFloat(subtitled.count)
         var row = 0
-        for (i, item) in menu.items.enumerated() {
+        for (i, item) in menu.items.enumerated() where !item.isHidden {
             if subtitled.contains(i) {
                 rows[row].1 += extra
                 print("native row '\(item.title)' with a subtitle: \(rows[row].1) pt (from menu.size)")
@@ -122,7 +124,8 @@ MainActor.assumeIsolated {
     for case let holder in backdrop.subviews { if let view = holder.subviews.first, view.frame != holder.bounds { print("moved: \(type(of: view)) \(view.frame) in \(holder.frame)") } }
     // Clipped text: a label narrower or shorter than its text.
     for case let field as NSTextField in backdrop.allSubviews where !field.stringValue.isEmpty {
-        let need = field.cell!.cellSize(forBounds: NSRect(x: 0, y: 0, width: 10000, height: 10000))
+        let wraps = field.lineBreakMode == .byWordWrapping
+        let need = field.cell!.cellSize(forBounds: NSRect(x: 0, y: 0, width: wraps ? field.frame.width : 10000, height: 10000))
         let clipped = need.width > field.frame.width + 0.5 || need.height > field.frame.height + 0.5
         print("\(clipped ? "CLIPPED" : "fits   ") '\(field.stringValue)' needs \(need.width)x\(need.height) has \(field.frame.size)")
     }
@@ -139,7 +142,7 @@ MainActor.assumeIsolated {
         for view in backdrop.allSubviews { view.needsDisplay = true }
         let rep = backdrop.bitmapImageRepForCachingDisplay(in: backdrop.bounds)!
         backdrop.cacheDisplay(in: backdrop.bounds, to: rep)
-        let variant = ["--light", "--appearance", "--temp-unit", "--design"].compactMap { option($0).map { "-" + $0 } }.joined()
+        let variant = ["--light", "--appearance", "--temp-unit", "--design", "--stuck"].compactMap { option($0).map { "-" + $0 } }.joined()
             + (option("--hover").map { "-hover-" + $0 } ?? "")
         let file = out.appendingPathComponent("menu-\(name)\(variant)@2x.png")
         try! rep.representation(using: .png, properties: [:])!.write(to: file)

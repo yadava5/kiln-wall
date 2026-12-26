@@ -40,6 +40,10 @@ func log(_ message: String) {
     logger.notice("\(message, privacy: .public)")
 }
 
+func logError(_ message: String) {
+    logger.error("\(message, privacy: .public)")
+}
+
 enum PauseReason: String, CaseIterable {
     case manual = "paused by you"
     case hidden = "wallpaper hidden"
@@ -171,7 +175,18 @@ final class KilnWall: NSObject, NSApplicationDelegate, WKNavigationDelegate {
     private var acknowledged = 0
     private var scriptErrors = 0
     private var replay = ReplayCache()
-    private lazy var desktop = DesktopMatcher(enabled: settings.matchDesktop) { [weak self] in self?.webViews[$0] }
+    private lazy var desktop: DesktopMatcher = {
+        let desktop = DesktopMatcher(enabled: settings.matchDesktop) { [weak self] in self?.webViews[$0] }
+        desktop.sun = { [weak self] in self?.replay.sun }
+        desktop.inView = { [weak self] display in
+            guard let self else { return false }
+            return self.running && self.isShown(display)
+        }
+        desktop.onStuckChange = { [weak self] in self?.refreshPanels() }
+        return desktop
+    }()
+    // The time (`t`) of the last state each page was sent: the time of the sky it shows.
+    private var sentTime: [CGDirectDisplayID: Double] = [:]
     private var desktopAfterLoadWork: [CGDirectDisplayID: DispatchWorkItem] = [:]
     private var snapshotDue: Set<CGDirectDisplayID> = []
     private var sentSinceSnapshot: Set<CGDirectDisplayID> = []
@@ -646,7 +661,7 @@ final class KilnWall: NSObject, NSApplicationDelegate, WKNavigationDelegate {
     // snapshot also tells which look auto is drawn in here (autoDrawn).
     private func requestSnapshot(_ display: CGDirectDisplayID, reason: String, completion: @escaping (URL?) -> Void = { _ in }) {
         guard let want = wanted[display], painted.contains(display) else { return completion(nil) }
-        desktop.update(display, .init(reason: reason, look: want.look, isCurrent: { [weak self] in
+        desktop.update(display, .init(reason: reason, look: want.look, skyTime: sentTime[display], isCurrent: { [weak self] in
             guard let self else { return false }
             return self.wanted[display]?.gen == want.gen && self.drawn[display]?.gen == want.gen && self.painted.contains(display)
         }, completion: { [weak self] url in
@@ -1006,8 +1021,10 @@ final class KilnWall: NSObject, NSApplicationDelegate, WKNavigationDelegate {
             return
         }
         heldUnsent = false
+        let now = Date().timeIntervalSince1970  // a live line's `t`, without parsing it
         for (display, webView) in webViews {
             Self.send(line, to: webView) { [weak self] error in self?.scriptFailed(error) }
+            sentTime[display] = now
             if running {
                 sentSinceSnapshot.insert(display)
                 snapshotIfDue(display, reason: "running")
@@ -1024,8 +1041,9 @@ final class KilnWall: NSObject, NSApplicationDelegate, WKNavigationDelegate {
     private func sendLatest(why: String, cached: Bool = false) {
         heldUnsent = false
         guard let latest = replay.latest(cached: cached) else { return }
-        for webView in webViews.values {
+        for (display, webView) in webViews {
             Self.send(latest.line, to: webView) { [weak self] error in self?.scriptFailed(error) }
+            sentTime[display] = latest.t
         }
         log("page: sent the latest state (\(why))\(cached ? ", marked cached" : ""), \(Self.age(latest.t)), \(latest.line.utf8.count) bytes")
     }
@@ -1116,6 +1134,7 @@ final class KilnWall: NSObject, NSApplicationDelegate, WKNavigationDelegate {
         if let latest {
             log("page: sent the last state on load, marked cached, \(Self.age(latest.t)), with \(replay.held)")
             Self.send(latest.line, to: webView) { [weak self] error in self?.scriptFailed(error) }
+            sentTime[display] = latest.t
         } else {
             log("page: no state to send on load (no saved line, no feed line yet): it draws nothing until the feed's first line")
         }
@@ -1914,7 +1933,8 @@ final class KilnWall: NSObject, NSApplicationDelegate, WKNavigationDelegate {
             launchAtLogin: SMAppService.mainApp.status == .enabled,
             appearance: settings.appearance,
             tempUnit: settings.tempUnit,
-            showInMenuBar: settings.showInMenuBar)
+            showInMenuBar: settings.showInMenuBar,
+            desktopPictureStuck: desktop.stuck)
     }
 
     // The grid's pictures, each from the main display's newest desktop snapshot of that design.
@@ -2049,6 +2069,10 @@ MainActor.assumeIsolated {
     if CommandLine.arguments.dropFirst().contains(where: { $0 == "--help" || $0 == "-h" }) {
         print(HeadlessOptions.usage)
         exit(0)
+    }
+    // `--desktop-picture <display>`: what macOS holds, for the running wallpaper (Desktop.swift).
+    if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "--desktop-picture" {
+        exit(DesktopMatcher.printPicture(CommandLine.arguments[2]))
     }
     let app = NSApplication.shared
     // `--snapshot` / `--measure`: the headless modes (Headless.swift), nothing of the wallpaper.

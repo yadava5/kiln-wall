@@ -280,6 +280,19 @@ enum Designs {
         return ["glass", "bento", "ledger"].contains(id)
     }
 
+    // Whether the real sky is the design's ground, so its picture changes with the sun and the
+    // desktop picture keeps one per part of the day (Desktop.swift): design.json may say with
+    // "sky": true or false; without the key, the bundled ones it is true of. Measured 2026-12-26
+    // on the fixture's state under two suns, night against day, share of pixels that differ by
+    // more than 16 of 255: horizon 45%, flightdeck 38%, glass 26%; the rest show the sun in one
+    // small tile: bento 5.6%, ledger 4.2%, missionmap 3.1%, patchbay 0.7%.
+    static func hasSky(_ id: String, in root: URL = root) -> Bool {
+        let meta = (try? Data(contentsOf: root.appendingPathComponent(id).appendingPathComponent("design.json")))
+            .flatMap { (try? JSONSerialization.jsonObject(with: $0)) as? [String: Any] } ?? [:]
+        if let sky = (meta["sky"] as? NSNumber)?.boolValue { return sky }
+        return ["glass", "flightdeck", "horizon"].contains(id)
+    }
+
     // Sorted by design.json "order" (none: last), then id.
     static func list(in root: URL = root) -> [Design] {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []
@@ -402,6 +415,15 @@ struct ReplayCache {
         object["cached"] = cached ? true : nil
         guard let data = try? JSONSerialization.data(withJSONObject: object) else { return (last, nil) }
         return (String(decoding: data, as: UTF8.self), (object["t"] as? NSNumber)?.doubleValue)
+    }
+
+    // Today's sunrise and sunset (epoch seconds) from the last weather block, if it has them.
+    var sun: (sunrise: Double, sunset: Double)? {
+        guard let weather = top["weather"] as? [String: Any],
+              let sunrise = (weather["sunrise"] as? NSNumber)?.doubleValue,
+              let sunset = (weather["sunset"] as? NSNumber)?.doubleValue
+        else { return nil }
+        return (sunrise, sunset)
     }
 
     // Whether a `"` in the line opens one of `"<key>":`.
