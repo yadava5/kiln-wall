@@ -1473,7 +1473,9 @@ final class KilnWall: NSObject, NSApplicationDelegate, WKNavigationDelegate {
         let window = NSWindow(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
         // Just under the desktop icons: above a video wallpaper app (desktop level) and the Dock's wallpaper.
         window.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) - 1)
-        window.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
+        // Never full screen, never half of a Split View: without the last two macOS once made this
+        // window a Split View tile (2026-12-26), and it was gone from every desktop until a restart.
+        window.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenNone, .fullScreenDisallowsTiling]
         window.ignoresMouseEvents = true
         window.canHide = false
         window.isOpaque = true
