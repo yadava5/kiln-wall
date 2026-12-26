@@ -193,8 +193,10 @@ null means "not measured / not knowable", never zero.
       last_activity (epoch),
       cc_status (Claude Code's own sessions/*.json status; can lag for bg
       sessions, so it is reported, not used)
-    sessions_other  count of live claude pids with a sessions/*.json whose
-                    kind is neither interactive nor bg (none seen 2026-11-04)
+    sessions_other  count of live claude pids with a sessions/*.json that are
+                    not sessions: a kind neither interactive nor bg (none seen
+                    2026-11-04), or a headless run (entrypoint "sdk-*": `claude
+                    -p`, the Agent SDKs; see A LIVE MAIN SESSION)
     agents_running  [{id, type, sid, session, desc, started, age_s, idle_s}]
     tokens
       out_per_min   [60 floats] output tokens per minute, oldest first; the
@@ -279,6 +281,14 @@ process the daemon hands a new background session to, and once claimed it IS
 that session and writes the json. It excludes `claude daemon`, `bg-pty-host`
 (the spare's pty), `claude attach <id>` and a bare `claude` that only launched
 a bg session: those are clients or plumbing and write no sessions json.
+It also excludes headless runs, which do write one: `claude -p` (hooks, a
+prompt refiner, an app's warm plan backend, --bare) writes kind "interactive"
+like the TUI, but entrypoint "sdk-cli", and the Agent SDKs write "sdk-ts" /
+"sdk-py"; the TUI writes "cli" (measured 2026-12-25, Claude Code 2.1.358).
+Before this, every such run was a row: an app's plan backend, calling
+`claude -p` from a temp folder, added one per call. They are counted in
+sessions_other, not listed. Subagents run inside their session's process and
+write no sessions json; they are its agents_running, not rows.
 
 SESSION STATE, first match wins:
   waiting     ~/.claude/cache/ask-chime-<sid>.json exists and its pid is alive
@@ -426,6 +436,12 @@ def window_dates(now=None):
 def proj(cwd):
     parts = [x for x in (cwd or "").split("/") if x]
     return parts[-1] if parts else "?"
+
+
+def headless(d):
+    """True for a sessions json written by a run nobody is at: `claude -p` (entrypoint
+    "sdk-cli") or an Agent SDK host ("sdk-ts", "sdk-py"). See A LIVE MAIN SESSION."""
+    return str(d.get("entrypoint") or "").startswith("sdk-")
 
 
 def alive(pid):
@@ -2046,7 +2062,7 @@ class Feed:
             started = (d.get("startedAt") or 0) / 1000.0
             if started and (self.sys.ps_at - row[2]) > started + 120:
                 continue                                  # a recycled pid
-            if d.get("kind") not in ("interactive", "bg"):
+            if d.get("kind") not in ("interactive", "bg") or headless(d):
                 other += 1
                 continue
             live.append((d, row))
