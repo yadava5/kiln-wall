@@ -39,6 +39,11 @@ jobs:
         run: ./build.sh
       - name: the bundle has an executable
         run: test -x build/KilnWall.app/Contents/MacOS/KilnWall
+      # The visibility notification posts only when the set of visible displays changes.
+      - name: visibility change detection
+        run: |
+          xcrun swiftc -swift-version 5 Sources/Visibility.swift tests/visibility/main.swift -o "$RUNNER_TEMP/visibility-test"
+          "$RUNNER_TEMP/visibility-test"
       # The shared feed's protocol (kiln-feed.py --serve) against real subscribers in a scratch
       # HOME, with the python the app runs. macOS: the feed samples the machine through Mach/IOKit.
       - name: shared feed protocol

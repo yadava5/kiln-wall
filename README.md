@@ -68,7 +68,7 @@ flowchart LR
   - Measured on 2026-11-04 (M1 Pro, `--stream` at 1 Hz, six live sessions, 60 s): **0.67% of one core and 27 MB RSS**. The method is in the file's header, and every line reports the feed's own cost in its `feed` block.
   - Optionally it runs once for every app that reads it (`--serve`, a LaunchAgent), and pushes a Claude session's change the moment it happens instead of at the next period. See **[docs/shared-feed.md](docs/shared-feed.md)**.
 - **`KilnWall.app`** (`Sources/`, about 5,700 lines of Swift) puts one borderless window per display just under the desktop icons, and passes each feed line to the page as text.
-  - It suspends the page and the feed when the desktop is covered.
+  - It suspends the page and the feed when the desktop is covered, and tells other local apps on which displays the wallpaper is visible, posting only when that changes ([docs/visibility.md](docs/visibility.md)).
   - It keeps the macOS desktop picture matched to the live page. Mission Control and Space switches animate the system picture, not the window, so a stale picture would flash.
   - It sends the page the Dock's live position, so designs can keep clear of it.
 - **A design** is a folder: `index.html`, plus whatever it needs. Shared code is in `designs/_shared/kiln-runtime.js`, which parses lines and exposes `Kiln.state`, formatters, the sun and appearance, the Dock rectangle, and pause/resume. The design contract, the full feed schema and the performance rules are in **[docs/designing.md](docs/designing.md)**.
@@ -167,9 +167,10 @@ page/               the fallback page shown if no design folder exists
 designs/            the seven designs, plus _shared/ (runtime, synthetic fixture, dev tools)
 feed/               kiln-feed.py and its samplers (kiln-sample.py)
 tests/              feed_serve_test.py: the shared feed's protocol, against real subscribers;
-                    feed_ci_test.py: the ci block, against a fake GitHub
+                    feed_ci_test.py: the ci block, against a fake GitHub;
+                    visibility/: the visibility notification's change detection
 demo/               the fixture generator and the render / error-count tools
-docs/               designing.md (the design contract and feed schema), shared-feed.md, media/
+docs/               designing.md (the design contract and feed schema), shared-feed.md, visibility.md, media/
 scripts/            install.sh, install-agent.sh, scrub-check.sh
 ```
 

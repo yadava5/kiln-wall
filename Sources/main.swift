@@ -111,6 +111,10 @@ final class KilnWall: NSObject, NSApplicationDelegate, WKNavigationDelegate {
     // cover path (grace, latest state, overlay) runs without moving anyone's windows.
     private var forcedCover: Bool?
     private var coverageTimer: Timer?
+    // The displays the last coverage check found the wallpaper visible on, and the set last
+    // posted to other apps (Visibility.swift; never from a test instance).
+    private var seenOn: Set<CGDirectDisplayID> = []
+    private var visibility = VisibilityTracker()
     private var settings = Settings.load()
     private lazy var target = PageTarget.resolve(settings.design)
     private var watcher: FolderWatcher?
@@ -216,6 +220,7 @@ final class KilnWall: NSObject, NSApplicationDelegate, WKNavigationDelegate {
         syncWindows()
         refreshLowPower()
         apply()
+        publishVisibility()  // once at launch, whatever the first check found
     }
 
     // The Dock lengthened, shortened or moved: the pages re-lay out from their config (Kiln.onDock).
@@ -231,6 +236,8 @@ final class KilnWall: NSObject, NSApplicationDelegate, WKNavigationDelegate {
         feed.stop()
         desktop.enabled = false
         desktop.restore(reason: "quit")
+        seenOn = []
+        publishVisibility()
         log("quit")
     }
 
@@ -1525,12 +1532,15 @@ final class KilnWall: NSObject, NSApplicationDelegate, WKNavigationDelegate {
     private func evaluateCoverage() {
         guard !reasons.contains(.hidden), !windows.isEmpty else {
             stopCoveragePoll()
+            seenOn = []
+            publishVisibility()
             return
         }
         let reported = windows.mapValues { $0.occlusionState.contains(.visible) }
         let anyReported = reported.values.contains(true)
         let shares = anyReported ? Self.coveredShares(of: windows.keys) : [:]
-        let covered = forcedCover ?? windows.keys.allSatisfy { !reported[$0]! || (shares[$0] ?? 0) >= Self.coveredShare }
+        seenOn = Set(windows.keys.filter { reported[$0]! && (shares[$0] ?? 0) < Self.coveredShare })
+        let covered = forcedCover ?? seenOn.isEmpty
         if anyReported { startCoveragePoll() } else { stopCoveragePoll() }
         if covered != reasons.contains(.covered) {
             let detail = windows.keys.sorted().map { display in
@@ -1540,6 +1550,19 @@ final class KilnWall: NSObject, NSApplicationDelegate, WKNavigationDelegate {
             log("coverage: \(detail)")
         }
         set(.covered, covered)
+        publishVisibility()
+    }
+
+    // Tells other local apps where the wallpaper is visible (docs/visibility.md), only when that
+    // set changed since the last post. Locked or hidden, it is visible nowhere. A test instance's
+    // invisible windows are nobody's wallpaper, so it posts nothing.
+    private func publishVisibility() {
+        guard !testInstance else { return }
+        let now = reasons.isDisjoint(with: [.locked, .hidden]) ? seenOn : []
+        guard visibility.update(now) else { return }
+        DistributedNotificationCenter.default().postNotificationName(
+            Visibility.name, object: nil, userInfo: Visibility.userInfo(now), deliverImmediately: true)
+        log("visibility: posted \(now.isEmpty ? "none" : now.sorted().map(String.init).joined(separator: ", "))")
     }
 
     private func startCoveragePoll() {
@@ -1608,7 +1631,10 @@ final class KilnWall: NSObject, NSApplicationDelegate, WKNavigationDelegate {
         let distributed = DistributedNotificationCenter.default()
         for (name, locked) in [("com.apple.screenIsLocked", true), ("com.apple.screenIsUnlocked", false)] {
             distributed.addObserver(forName: Notification.Name(name), object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.set(.locked, locked) }
+                MainActor.assumeIsolated {
+                    self?.set(.locked, locked)
+                    self?.publishVisibility()
+                }
             }
         }
         NotificationCenter.default.addObserver(
