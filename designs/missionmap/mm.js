@@ -1007,7 +1007,7 @@
       if (L.resets_at !== wkResetAt) { wkResetAt = L.resets_at; set("WKr", "resets " + dayName(L.resets_at) + " " + F.clock(L.resets_at)); }
       set("WKi", age(L.resets_at - now));
       set("WKb", L.burn_per_h == null ? "–" : L.burn_per_h.toFixed(1) + " %/h");
-      const fc = L.resets_at - 7 * 86400 + 12 * 3600;
+      const fc = Kiln.forecastFrom(c.limits);
       // "Thu 8 pm": the hour alone when the minutes are :00, so the figure fits its box
       const when = (t) => dayName(t) + " " + F.clock(t).replace(/:00(?= |$)/, "");
       set("WKf", L.pace == null ? "from " + when(fc) : L.runout_at ? "out " + when(L.runout_at) : `ends at ${Math.round(L.projected)} %`);

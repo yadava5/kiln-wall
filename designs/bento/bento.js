@@ -238,11 +238,14 @@
       txt(wk.closeT, `last week closed at ${lc}%`);
     }
     for (const e of [wk.close, wk.closeT]) css(e, "display", lc == null ? "none" : "");
-    // forecasts begin 12 h in; until then nothing is drawn ahead of now
-    const fcAt = start + 43200, forecasting = sd.pace != null && sd.projected != null && t >= fcAt;
-    const fx = wk.x(43200);
+    // forecasts begin 12 h in (or 12 h after a usage reset); until then nothing is drawn ahead of now
+    const fcAt = Kiln.forecastFrom(L), forecasting = sd.pace != null && sd.projected != null && t >= fcAt;
+    const fx = wk.x(fcAt - start);
     attr(wk.fcL, "x1", fx); attr(wk.fcL, "x2", fx); attr(wk.fcL, "y1", wk.y(100) - 14); attr(wk.fcL, "y2", wk.y(0));
-    attr(wk.fcT, "x", fx + 5); attr(wk.fcT, "y", wk.y(100) - 6);
+    // after a usage reset it can stand late in the week: its label then goes to its left, off the reset's
+    const late = fcAt - start > WEEK / 2;
+    attr(wk.fcT, "text-anchor", late ? "end" : "start");
+    attr(wk.fcT, "x", late ? fx - 5 : fx + 5); attr(wk.fcT, "y", wk.y(100) - 6);
     const fd = new Date(fcAt * 1000);
     txt(wk.fcT, `forecast from ${DATE.wd.format(fd)} ${shortClock(fcAt)}`);
     for (const e of [wk.fcL, wk.fcT]) css(e, "display", forecasting ? "none" : "");
@@ -250,7 +253,7 @@
     if (forecasting) {
       const pj = sd.projected;
       htm(fc, `${Math.round(pj)}<small>% at reset</small>`);
-      txt(fck, sd.runout_at && sd.runout_at < reset ? "runs out " + fmt.day(sd.runout_at) + ", " + fmt.hm(sd.runout_at) : "on the recent pace");
+      txt(fck, sd.runout_at && sd.runout_at < reset ? `runs out ${DATE.wd.format(new Date(sd.runout_at * 1000))}, ${fmt.hm(sd.runout_at)}` : "on the recent pace");   // the date too, and the time wrapped off the tile
       css(fc, "color", "");
     } else {
       htm(fc, fmt.spanHTML(Math.max(0, fcAt - t)));
@@ -270,7 +273,11 @@
     // used so far: every reading of the week (Kiln.week), stepped, ending at the live head.
     // Not L.history: that is the last 24 h, so from day two the week began with a flat line.
     const wp = L.week_points || hist;
-    const key = wp.length + ":" + (wp.length ? wp[wp.length - 1][0] : 0) + ":" + Math.round(wk.x(el_s) * 2);
+    // where the forecast lands: the reset, or the 100% line at the moment it runs out
+    const pj = forecasting ? Math.min(100, sd.projected) : 0;
+    const ex = forecasting && sd.projected > 100 && sd.runout_at ? wk.x(sd.runout_at - start) : wk.x(WEEK);
+    // to the half point: the run-out time moves a little on every line, and redrawing for that is waste
+    const key = [wp.length, wp.length ? wp[wp.length - 1][0] : 0, ...[wk.x(el_s), ex, wk.y(pj)].map((v) => Math.round(v * 2))].join(":");
     let d0 = null;
     const draw = (hp) => {
       const nx = wk.x(el_s), ny = wk.y(hp);
@@ -282,13 +289,17 @@
       }
       attr(wk.used, "d", `${d0}V${ny.toFixed(1)}`);
       for (const c of [wk.halo, wk.head]) { attr(c, "cx", nx.toFixed(1)); attr(c, "cy", ny.toFixed(1)); }
-      if (forecasting) {
-        const pj = Math.min(100, sd.projected), ex = sd.projected > 100 && sd.runout_at ? wk.x(sd.runout_at - start) : wk.x(WEEK);
-        attr(wk.pace, "d", `M${nx.toFixed(1)},${ny.toFixed(1)}L${ex.toFixed(1)},${wk.y(pj).toFixed(1)}`);
-        attr(wk.paceT, "x", ex - 6); attr(wk.paceT, "y", wk.y(pj) - 8);
-      }
+      if (forecasting) attr(wk.pace, "d", `M${nx.toFixed(1)},${ny.toFixed(1)}L${ex.toFixed(1)},${wk.y(pj).toFixed(1)}`);
     };
     txt(wk.paceT, forecasting ? `on pace for ${Math.round(sd.projected)}%` : "");
+    if (forecasting) {
+      // Its label sits over that end. Near the top that is the reset label's row, so there it
+      // ends before the reset label starts (measured again once the face has loaded).
+      const py = wk.y(pj) - 8, ry = wk.y(100) - 6, rk = wk.resetT.textContent + document.fonts.status;
+      if (rk !== wk.resetK) { wk.resetK = rk; wk.resetX = wk.resetT.getBBox().x; }
+      const clash = py < ry + 14 && ex - 6 > wk.resetX - 10;
+      attr(wk.paceT, "x", (clash ? wk.resetX - 10 : ex - 6).toFixed(1)); attr(wk.paceT, "y", (py < ry + 4 ? ry : py).toFixed(1));
+    }
     attr(wk.pace, "opacity", forecasting ? 1 : 0); attr(wk.paceT, "opacity", forecasting ? 1 : 0);
     if (wk.headPct == null || key !== wk.pathKey || wk.headPct !== sd.pct) {
       const from = wk.headPct == null ? sd.pct : wk.headPct;

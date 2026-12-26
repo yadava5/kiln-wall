@@ -154,6 +154,8 @@ null means "not measured / not knowable", never zero.
                     exactly at 100% at reset; >100 = burning faster than the
                     window allows. 0 when stale; null when pct is null or the
                     window is too young (< 30 min of 5 h, < 12 h of the week).
+                    After a usage reset both count from it, not from the
+                    window's start.
         burn_per_h  % per hour over the recent history, else null.
                     five_hour: the last 60 min (needs >= 20 min of readings).
                     seven_day: the last 6 h (needs >= 1 h): readings are whole
@@ -1426,14 +1428,20 @@ class History:
             if not (self.rows and self.rows[-1][1:] == key):
                 self.rows = self.rows + [row]
 
-    def burn(self, idx, reset, pct, now, look=3600, min_span=1200):
-        """% per second over the recent readings of THIS window, or None."""
+    def run(self, idx, reset, now):
+        """(readings, began): THIS window's readings since its last usage reset, and that
+        reset's time, or None when the window has had none."""
         rows = [(r[0], r[idx]) for r in self.clean
                 if r[idx + 1] == reset and r[idx] is not None and r[0] <= now]
+        # `clean` lets a reading fall only at a usage reset.
+        k = max((i for i in range(1, len(rows)) if rows[i][1] < rows[i - 1][1]), default=0)
+        return rows[k:], rows[k][0] if k else None
+
+    def burn(self, idx, reset, pct, now, look=3600, min_span=1200):
+        """% per second over the recent readings of THIS window, or None."""
+        rows, _began = self.run(idx, reset, now)
         if not rows:
             return None, 0
-        # `clean` lets a reading fall only at a usage reset: count from the last one.
-        rows = rows[max((i for i in range(1, len(rows)) if rows[i][1] < rows[i - 1][1]), default=0):]
         base = None
         for t, p in rows:
             if t <= now - look:
@@ -2783,10 +2791,13 @@ class Feed:
             # Too early in a window, every ratio is noise: 40 min into a new
             # week, 2% read as pace 200 and "479% at reset" (2026-11-04).
             # No forecast until 30 min of the 5 h window / 12 h of the week.
-            elapsed = W - (reset - now)
+            # A usage reset starts the window's count again at 0, so it counts from there.
+            _rows, began = self.hist.run(idx, reset, now)
+            began = began or reset - W
+            elapsed = now - began
             if elapsed < (1800 if key == "five_hour" else 43200):
                 continue
-            w["pace"] = round(pct / min(1.0, elapsed / W) )
+            w["pace"] = round(pct / min(1.0, elapsed / (reset - began)))
             if key == "five_hour":
                 # Short window: the last hour's burn is the right predictor.
                 if rate is None:

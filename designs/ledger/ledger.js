@@ -420,7 +420,7 @@
     // pace and projection are null until 12 h after the reset: say so, draw nothing
     if (L7.runout_at) deck.push("At this pace it runs out ", { b: true, s: F.date(L7.runout_at) }, ", before the reset.");
     else if (L7.projected != null) deck.push("At this pace it closes at ", { b: true, k: "proj", v: L7.projected, f: (v) => Math.round(v) + "%" }, ` on ${dayShort(L7.resets_at)}.`);
-    else if (age < 43200) deck.push(`No forecast yet: it starts 12 hours in, ${F.date(weekStart + 43200)}.`);
+    else if (s.t < Kiln.forecastFrom(lim)) deck.push(`No forecast yet: it starts 12 hours in, ${F.date(Kiln.forecastFrom(lim))}.`);
     else deck.push("No forecast yet.");
     leadDeck.set(deck);
 

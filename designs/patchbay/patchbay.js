@@ -736,7 +736,7 @@
       nums.wkPct.set(L.pct);
       set("m-week", `resets in ${F.until(L.resets_at, now).replace(/ \d+ m$/, "")}`);
       set("bnRate", L.burn_per_h == null ? "–" : L.burn_per_h.toFixed(1) + " %/h");
-      const fc = L.resets_at - 7 * 86400 + 12 * 3600;
+      const fc = Kiln.forecastFrom(c.limits);
       set("bnFc", L.pace == null ? "from " + new Date(fc * 1000).toLocaleDateString("en-US", { weekday: "short" }) + " " + F.clock(fc) : L.runout_at ? "runs out " + F.date(L.runout_at) : `${Math.round(L.projected)} % by the reset`);
       if (c.limits !== (prev && prev.claude.limits) || !el.week._drawn) { el.week._drawn = true; weekChart(L, c.limits, now, WKH); }
       // the 5-hour window no longer exists on this account (Ultra, 2026-10-30): if Claude
