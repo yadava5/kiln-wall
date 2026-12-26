@@ -364,6 +364,82 @@ class ServeTest(unittest.TestCase):
         self.assertEqual(state(d), "idle")
 
 
+class SessionFilterTest(unittest.TestCase):
+    """Only Claude Code sessions someone is at are rows. Every `claude` process writes a
+    sessions/<pid>.json, headless ones too. Measured 2026-12-25 on Claude Code 2.1.358: the TUI
+    writes kind "interactive", entrypoint "cli", under a tty; `claude -p` (hooks, a prompt
+    refiner, an app's warm plan backend, --bare) writes kind "interactive" too, with
+    entrypoint "sdk-cli" and no tty; the Agent SDKs are "sdk-ts" / "sdk-py". The fakes below
+    are written the way each writes its file."""
+
+    REAL = "test-0000-4000-8000-0000000000c1"
+    AID = "a0123456789abcdef"
+
+    def setUp(self):
+        self.home = h = Home()
+        self.procs = []
+        self.addCleanup(self._close)
+        now = int(time.time() * 1000)
+
+        def proc(sid, cwd, kind="interactive", transcript=True, **extra):
+            p = subprocess.Popen([os.path.join(h.root, "claude"), "600"],
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            self.procs.append(p)
+            if transcript:
+                append(os.path.join(h.claude, "projects/-t", sid + ".jsonl"),
+                       {"parentUuid": None, "isSidechain": False, "type": "user",
+                        "message": {"role": "user", "content": "go"},
+                        "timestamp": iso(time.time() - 30), "sessionId": sid})
+            with open(os.path.join(h.claude, "sessions/%d.json" % p.pid), "w") as f:
+                json.dump(dict({"pid": p.pid, "sessionId": sid, "cwd": cwd, "kind": kind,
+                                "startedAt": now, "name": os.path.basename(cwd) + "-4f",
+                                "nameSource": "derived"}, **extra), f)
+
+        # A TUI session as 2.1.358 writes it (Home's own session is the older shape, no entrypoint).
+        proc(self.REAL, "/tmp/work", entrypoint="cli")
+        # `claude -p` from a hook: persists a transcript.
+        proc("test-0000-4000-8000-0000000000d1", "/tmp/work", entrypoint="sdk-cli")
+        # `claude -p --no-session-persistence` from an app's plan backend, in a temp folder.
+        proc("test-0000-4000-8000-0000000000d2", "/private/var/folders/x/T/plan-1", entrypoint="sdk-cli",
+             transcript=False)
+        # Agent SDK hosts.
+        proc("test-0000-4000-8000-0000000000d3", "/tmp/svc", entrypoint="sdk-ts")
+        proc("test-0000-4000-8000-0000000000d4", "/tmp/svc", entrypoint="sdk-py")
+        # The daemon's pre-warmed spare: no transcript, named after its sid.
+        proc("test-0000-4000-8000-0000000000d5", "/tmp/work", kind="bg", transcript=False,
+             name="test-000")
+        # A subagent of Home's session: a sidechain transcript and an unfinished meta, no process.
+        sub = os.path.join(h.claude, "projects/-t", SID, "subagents")
+        os.makedirs(sub)
+        append(os.path.join(sub, "agent-%s.jsonl" % self.AID),
+               {"isSidechain": True, "agentId": self.AID, "type": "user", "sessionId": SID,
+                "message": {"role": "user", "content": "look"}, "timestamp": iso(time.time() - 5)})
+        with open(os.path.join(sub, "agent-%s.meta.json" % self.AID), "w") as f:
+            json.dump({"agentType": "Explore", "description": "look"}, f)
+        h.serve()
+
+    def _close(self):
+        for p in self.procs:
+            p.kill()
+            p.wait()
+        self.home.close()
+
+    def test_headless_runs_are_counted_not_listed(self):
+        c = Client(self.home, "want claude\n")
+        try:
+            _, d = c.until(lambda d: "claude" in d)
+        finally:
+            c.close()
+        cl = d["claude"]
+        rows = {s["sid"]: s for s in cl["sessions"]}
+        self.assertEqual(sorted(rows), sorted([SID, self.REAL]),
+                         "rows: %s" % [(s["name"], s["cwd"]) for s in cl["sessions"]])
+        self.assertEqual(cl["sessions_other"], 4, "the four headless runs, counted apart")
+        # The subagent is its session's count and an agents_running entry, never a row.
+        self.assertEqual(rows[SID]["agents_running"], 1)
+        self.assertEqual([a["id"] for a in cl["agents_running"]], [self.AID])
+
+
 def sampler():
     """kiln-sample.py, loaded the way kiln-feed loads it."""
     import importlib.util
