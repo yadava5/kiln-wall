@@ -201,11 +201,14 @@
     const pace = svg("path", { fill: "none", style: "stroke:var(--burn-2)", "stroke-width": 2, "stroke-dasharray": "3 4", opacity: 0 }, g);
     const paceT = svg("text", { "text-anchor": "end", class: "axis burn", opacity: 0 }, g);
     const used = svg("path", { fill: "none", stroke: "url(#g-burn)", "stroke-width": 4, "stroke-linecap": "round", "stroke-linejoin": "round" }, g);
+    // a rise nobody read (dots) and a usage reset inside the week (a hairline drop)
+    const gap = svg("path", { fill: "none", style: "stroke:var(--burn-2)", "stroke-width": 3, "stroke-dasharray": "0.1 6", "stroke-linecap": "round", opacity: 0.7 }, g);
+    const cut = svg("path", { fill: "none", style: "stroke:var(--burn-2)", "stroke-width": 1.5, "stroke-dasharray": "2 3", opacity: 0.55 }, g);
     svg("line", { x1: pl, x2: W, y1: y(0), y2: y(0), class: "ln-grid0" }, g);
     const halo = svg("circle", { r: 8, style: "fill:var(--burn-2)", opacity: 0.25 }, g);
     const head = svg("circle", { r: 4, style: "fill:var(--head)" }, g);
     return {
-      x, y, days, close, closeT, fcL, fcT, resetT, pace, paceT, used, halo, head,
+      x, y, days, close, closeT, fcL, fcT, resetT, pace, paceT, used, gap, cut, halo, head,
       pct: num($("wk-pct")),
       burn: num($("wk-burn"), { fmt: (v) => v.toFixed(1) }),
       headPct: null, pathKey: "",
@@ -264,15 +267,20 @@
       htm(fv, `${Math.round(five.pct)}<small>%</small>`);
       txt(fk, five.resets_at ? "resets in " + fmt.dur(five.resets_at - t) : "");
     } else { htm(fv, ""); txt(fk, ""); }
-    // used so far: the real 15-minute history this week, stepped, ending at the live head
-    const pts = hist.filter((h) => h[0] > start && h[0] <= t);
-    const key = pts.length + ":" + (pts.length ? pts[pts.length - 1][0] : 0) + ":" + Math.round(wk.x(el_s) * 2);
+    // used so far: every reading of the week (Kiln.week), stepped, ending at the live head.
+    // Not L.history: that is the last 24 h, so from day two the week began with a flat line.
+    const wp = L.week_points || hist;
+    const key = wp.length + ":" + (wp.length ? wp[wp.length - 1][0] : 0) + ":" + Math.round(wk.x(el_s) * 2);
+    let d0 = null;
     const draw = (hp) => {
-      let d = `M${wk.x(0).toFixed(1)},${wk.y(0).toFixed(1)}`;
-      for (const h of pts) d += `H${wk.x(h[0] - start).toFixed(1)}V${wk.y(h[2]).toFixed(1)}`;
       const nx = wk.x(el_s), ny = wk.y(hp);
-      d += `H${nx.toFixed(1)}V${ny.toFixed(1)}`;
-      attr(wk.used, "d", d);
+      if (d0 == null) {
+        const w = Kiln.week(L, t), px = (at) => wk.x(at - start);
+        d0 = Kiln.lines(w.used, px, wk.y);
+        attr(wk.gap, "d", Kiln.lines(w.gaps, px, wk.y));
+        attr(wk.cut, "d", Kiln.lines(w.resets.map((r) => [[r.t, r.from], [r.t, 0]]), px, wk.y));
+      }
+      attr(wk.used, "d", `${d0}V${ny.toFixed(1)}`);
       for (const c of [wk.halo, wk.head]) { attr(c, "cx", nx.toFixed(1)); attr(c, "cy", ny.toFixed(1)); }
       if (forecasting) {
         const pj = Math.min(100, sd.projected), ex = sd.projected > 100 && sd.runout_at ? wk.x(sd.runout_at - start) : wk.x(WEEK);

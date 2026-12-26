@@ -564,7 +564,7 @@
       if (!L || !L.resets_at || L.pct == null) return (memo = null);
       const ws = L.resets_at - WEEK, wp = lim.week_points || [], prev = wp.find((p) => p[2] === "prev");
       const week = wp.filter((p) => p[2] !== "prev" && p[0] >= ws && p[0] <= s.t).map((p) => [p[0], p[1]]);
-      return (memo = { L, ws, week, lastWeek: prev ? prev[1] : null });
+      return (memo = { L, ws, week, lastWeek: prev ? prev[1] : null, curve: Kiln.week(lim, s.t) });
     };
   })();
 
@@ -973,6 +973,7 @@
       <path d="M${xe} ${py - 6}V${py + ph}" stroke="var(--cyn)" stroke-width="1.5"/>
       <g data-r="lw"></g><g data-r="rsl"></g>
       <path data-r="gap" fill="none" stroke="var(--grn)" stroke-width="1.5" stroke-dasharray="1.5 4" stroke-linecap="round" opacity=".7"/>
+      <path data-r="cut" fill="none" stroke="var(--cyn)" stroke-width="1" stroke-dasharray="2 3" opacity=".7"/>
       <path data-r="tr" stroke="var(--grn)" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
       <circle data-r="now" r="3.5" fill="var(--grn)"/>
       <g data-r="inset"></g>`
@@ -988,7 +989,10 @@
       return Array.from({ length: n }, (_, k) => [x0 + ((p[0] - x0) * (k + 1)) / n, y0 + ((p[1] - y0) * (k + 1)) / n]);
     });
     function inset(lh, t, xt, keepOut, keepOutPts) {
-      const { L, ws, week } = lh, el = t - ws, span = Math.max(1800, Math.min(el, 6 * 3600)), i0 = Math.max(ws, t - span);
+      // after a usage reset the inset magnifies the new run only: it starts there, as at a week's start
+      const { L, ws, curve } = lh, cut = curve.resets[curve.resets.length - 1], from = cut ? cut.t : ws;
+      const week = lh.week.filter((p) => p[0] >= from);
+      const el = Math.max(1, t - from), span = Math.max(1800, Math.min(el, 6 * 3600)), i0 = t - Math.min(el, span);
       const win = week.filter((p) => p[0] >= i0).concat([[t, L.pct]]);
       const prior = week.filter((p) => p[0] < i0).pop();
       if (prior) win.unshift([i0, prior[1]]);
@@ -996,7 +1000,7 @@
       const IW = 150, IH = 70, mag = Math.round(IW / (t - i0) / (pw / WEEK));
       // put the magnifier wherever the week has drawn nothing
       const cands = [[px + 74, py + 100], [px + pw - 196, py + 108], [px + 124, py + 40], [px + pw - 196, py + 40]];
-      const pts = keepOutPts.concat(dense(week.map(([tt, p]) => [xt(tt), yp(p)]).concat([[xt(t), yp(L.pct)]])));
+      const pts = keepOutPts.concat(curve.used.concat(curve.gaps).flatMap((ps) => dense(ps.map(([tt, p]) => [xt(tt), yp(p)]))));
       const hit = ([x, y]) => {
         const b = [x - 12, y - 22, x + IW + 22, y + IH + 22];
         return pts.some(([a, c]) => a > b[0] && a < b[2] && c > b[1] && c < b[3]) || keepOut.some(([a0, c0, a1, c1]) => a0 < b[2] && a1 > b[0] && c0 < b[3] && c1 > b[1]);
@@ -1030,7 +1034,7 @@
     return (s) => {
       const lh = limitHistory(s);
       if (!lh) { txt(r.dest, "no weekly limit in the feed"); return; }
-      const { L, ws, week } = lh, t = s.t, xt = (tt) => px + ((tt - ws) / WEEK) * pw;
+      const { L, ws, week, curve } = lh, t = s.t, xt = (tt) => px + ((tt - ws) / WEEK) * pw;
       rich(r.ttl, `<tspan fill="var(--val)">${L.pct}%</tspan> used, <tspan fill="var(--val)">${100 - L.pct}%</tspan> left`);
       txt(r.dest, `destination: reset ${dateL(L.resets_at)}, in ${span(L.resets_at - t)}`);
       if (ws !== weekKey) {
@@ -1076,14 +1080,13 @@
         }
       }
       if (fc !== fcSig) { fcSig = fc; rich(r.fc, fc); }
-      // what has been burned, as recorded; before the first reading the week is unknown
-      const pts = week.map(([tt, p]) => [xt(tt), yp(p)]);
+      // what has been burned, as recorded, stepped; dotted where it rose with no readings, and a
+      // hairline drop at a usage reset (Kiln.week)
       // set once per update; att() rewrites the path only when it moves a tenth of a point
-      const all = pts.concat([[xt(t), yp(L.pct)]]);
-      att(r.tr, "d", "M" + all.map((p) => p[0].toFixed(1) + " " + p[1].toFixed(1)).join("L"));
+      att(r.tr, "d", Kiln.lines(curve.used, xt, yp));
       att(r.now, "cx", xt(t).toFixed(1)); att(r.now, "cy", yp(L.pct).toFixed(1));
-      const first = week.length ? week[0] : [t, L.pct];
-      att(r.gap, "d", first[0] - ws > 1800 ? `M${xt(ws).toFixed(1)} ${yp(0)}L${xt(first[0]).toFixed(1)} ${yp(first[1]).toFixed(1)}` : "");
+      att(r.gap, "d", Kiln.lines(curve.gaps, xt, yp));
+      att(r.cut, "d", Kiln.lines(curve.resets.map((x) => [[x.t, x.from], [x.t, 0]]), xt, yp));
       const isig = [week.length, week.length ? week[week.length - 1].join() : "", L.pct, Math.floor(t / 60), fc.length].join("|");
       if (isig !== insetSig) { insetSig = isig; rich(r.inset, inset(lh, t, xt, keepOut, keepPts)); }
       // "used N% since" repeated the title; the reading's age is what a still chart lacks

@@ -53,6 +53,10 @@ jobs:
       - name: feed ci watch
         timeout-minutes: 5
         run: /usr/bin/python3 -W ignore::ResourceWarning tests/feed_ci_test.py
+      # The weekly limit's readings: a whole week kept, a usage reset, recording with no subscriber.
+      - name: feed weekly limits
+        timeout-minutes: 5
+        run: /usr/bin/python3 -W ignore::ResourceWarning tests/feed_limits_test.py
 
   # Every look replays the synthetic fixture in headless Chromium with zero page or console errors.
   designs:
@@ -73,6 +77,9 @@ jobs:
           git diff --exit-code -- designs/_shared/fixture.js
       - name: every look, zero errors
         run: npm run errcount
+      # The weekly limit's curve, read back from the page: the whole week, unread rises, a reset.
+      - name: the week's curve in every design
+        run: node tests/week_curve_test.mjs
       # Negative control: errcount must fail on a design that throws.
       - name: errcount rejects a broken design
         run: |

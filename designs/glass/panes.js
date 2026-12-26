@@ -348,7 +348,12 @@
     const hx = (t) => pl + ((t - t0) / (t1 - t0)) * (HW - pl - 8), hy = (p) => pt + (1 - Math.min(100, p) / 100) * (HH - pt - pb);
     let g = "";
     for (const v of [0, 50, 100]) g += `<line x1="${pl}" x2="${HW - 8}" y1="${hy(v)}" y2="${hy(v)}" class="${v ? "g1" : "g0"}"/><text x="${pl - 6}" y="${hy(v) + 3.5}" text-anchor="end" class="axis">${v}%</text>`;
-    const path = (ps) => ps.map((p, i) => `${i ? "L" : "M"}${hx(p.t).toFixed(1)},${hy(p.pct).toFixed(1)}`).join("");
+    // a usage reset inside the week (Kiln.runs) holds the old run to it and starts again from 0
+    const at = (t, p) => `${hx(t).toFixed(1)},${hy(p).toFixed(1)}`;
+    const path = (ps) => Kiln.runs(ps, (p) => p.pct).map((run, k, all) => {
+      const from = k ? all[k - 1][all[k - 1].length - 1].pct : 0, t = run[0].t;
+      return (k ? `L${at(t, from)}M${at(t, 0)}L` : "M") + run.map((p) => at(p.t, p.pct)).join("L");
+    }).join("");
     const inRange = resetT > t0 && resetT < t1;
     const pre = inRange ? pts.filter((p) => p.t < resetT) : [], post = inRange ? pts.filter((p) => p.t >= resetT) : pts;
     if (inRange) {
@@ -364,6 +369,7 @@
       }
       g += `<path d="M${hx(resetT)},${hy(0)}${path(post).replace(/^M/, "L")}" class="s-claude" stroke-width="2.2" fill="none" stroke-linejoin="round"/>`;
     } else g += `<path d="${path(post)}" class="s-claude" stroke-width="2.2" fill="none" stroke-linejoin="round"/>`;
+    for (const run of Kiln.runs(post, (p) => p.pct).slice(1)) g += `<line x1="${hx(run[0].t)}" x2="${hx(run[0].t)}" y1="${hy(100) - 2}" y2="${hy(0)}" class="s-ink" opacity="0.45" stroke-dasharray="2 3"/>`;
     g += `<circle cx="${hx(t1)}" cy="${hy(sd.pct)}" r="3.4" class="f-mark"/><text x="${hx(t1)}" y="${hy(sd.pct) - 7}" text-anchor="end" class="axis hi">${sd.pct}%</text>`;
     g += `<text x="${pl}" y="${HH - 2}" class="axis">${hm(t0)}</text>`;
     if (inRange && hx(resetT) - pl > 70 && HW - 8 - hx(resetT) > 50) g += `<text x="${hx(resetT)}" y="${HH - 2}" text-anchor="middle" class="axis">reset ${hm(resetT)}</text>`;

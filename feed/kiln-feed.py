@@ -98,7 +98,8 @@ that finds no socket runs its own --stream child as before.
   EVENT_GAP_S); a name, an agent count or a new event waits for the next
   periodic line, so a subscriber's period holds while sessions are busy, and a
   reply streaming into a transcript moves none of them. With no subscriber it
-  does nothing but keep the transcript index warm. A ci watch changing state
+  does nothing but keep the transcript index warm and, once a minute, record
+  the plan limits (see LIMIT BURN). A ci watch changing state
   (or coming or going) is pushed the same way to each subscriber wanting ci,
   woken by CI's poll thread through a pipe; its done count waits for the
   period. A subscriber still reading
@@ -171,12 +172,15 @@ null means "not measured / not knowable", never zero.
                     From kiln-limits-history.jsonl, cleaned as below.
       week_points   [[t, pct], ...] every weekly reading of the current week,
                     after the same cleaning; first [t, pct, "prev"] = the
-                    previous week's last reading
+                    previous week's last reading; [t, pct, "reset"] = the first
+                    reading after a usage reset, where a new run starts from 0
       CLEANING      rows repeated by two feeds appending the same moment are
                     dropped, and within one window (same reset) a reading is
                     never below an earlier one: usage only climbs, so a dip is
                     a stale session's payload (14 -> 13 -> 14 read on
-                    2026-11-05). The file keeps the raw rows.
+                    2026-11-05). A fall of 5 points or more is a usage reset
+                    instead: it keeps resets_at (85 -> 2 on 2026-12-25), while
+                    every stale dip on file was 1 point. The file keeps the raw rows.
     sessions        live main sessions, newest first:
       sid, name, cwd, pid, kind ("interactive" | "bg": a daemon-hosted
       background session, attached with `claude attach`), up_s, cpu, rss,
@@ -354,7 +358,8 @@ tokens, so the window is $KILN_CTX_WINDOW (default 1,000,000) except for haiku
 
 LIMIT BURN comes from ~/.claude/cache/kiln-limits-history.jsonl, one row
 [t, five_pct, five_reset, seven_pct, seven_reset] appended only when the
-merged value changes (cap ~2000 rows), read as a step function: the value at
+merged value changes (cap ~2000 rows, but never less than the last 8 days: the
+whole current week), read as a step function: the value at
 (now - 60 min) is the last row at or before it. Rows exist only while some
 kiln-feed runs; a change that happened while none ran is dated when first
 seen, which can overstate a burn after a gap.
@@ -1332,6 +1337,8 @@ class Agents:
 
 class History:
     CAP = 2000
+    KEEP_S = 8 * 86400   # rows this recent are never trimmed: the current week, whole
+    RESET_DROP = 5       # points; a smaller fall inside one window is a stale payload
 
     def __init__(self):
         self.rows = self._load()           # raw, as in the file
@@ -1361,7 +1368,8 @@ class History:
     @property
     def clean(self):
         """The rows as readers should see them (see CLEANING): no repeats, and
-        within one window (same reset) never below an earlier reading."""
+        within one window (same reset) never below an earlier reading, except
+        after a usage reset, which starts a new run."""
         if self._clean_of is not self.rows:        # observe() swaps in a new list
             hi, out = {}, []
             for r in sorted(self.rows, key=lambda r: r[0]):
@@ -1370,7 +1378,7 @@ class History:
                     if r[i] is None or r[i + 1] is None:
                         continue
                     k = (i, r[i + 1])
-                    if r[i] < hi.get(k, r[i]):
+                    if 0 < hi.get(k, r[i]) - r[i] < self.RESET_DROP:
                         r[i] = hi[k]
                     hi[k] = r[i]
                 if out and out[-1][1:] == r[1:]:
@@ -1399,8 +1407,13 @@ class History:
                     self.rows = rows
                     return
                 rows.append(row)
-                if len(rows) > self.CAP + 400:
-                    rows = rows[-self.CAP:]
+                # Oldest first, down to CAP, but never into the last KEEP_S: a busy
+                # week alone can pass CAP. Then the file is at most those days
+                # (~850 rows a week measured, 2026-12) plus the 400 that trigger a trim.
+                recent = next(i for i, r in enumerate(rows) if r[0] >= now - self.KEEP_S)
+                cut = min(len(rows) - self.CAP, recent)
+                if cut > 400:
+                    rows = rows[cut:]
                     tmp = "%s.%d.tmp" % (HIST_PATH, os.getpid())
                     with open(tmp, "w") as out:
                         out.write("".join(json.dumps(r) + "\n" for r in rows))
@@ -1419,6 +1432,8 @@ class History:
                 if r[idx + 1] == reset and r[idx] is not None and r[0] <= now]
         if not rows:
             return None, 0
+        # `clean` lets a reading fall only at a usage reset: count from the last one.
+        rows = rows[max((i for i in range(1, len(rows)) if rows[i][1] < rows[i - 1][1]), default=0):]
         base = None
         for t, p in rows:
             if t <= now - look:
@@ -2796,7 +2811,8 @@ class Feed:
             if r[3] is None:
                 continue
             if r[4] == wr:
-                pts.append([r[0], r[3]])
+                fell = pts and r[3] < pts[-1][1]     # only a usage reset does, see clean
+                pts.append([r[0], r[3], "reset"] if fell else [r[0], r[3]])
             elif r[4] and wr and r[4] <= wr - 6 * 86400:
                 prev = [r[0], r[3], "prev"]
         L["week_points"] = ([prev] if prev else []) + pts
@@ -3172,6 +3188,7 @@ SERVE_STICKY = (("analytics",), ("github",)) + STICKY
 EVENT_SETTLE_S = 0.01     # files written together (a lock and its chime line) land first
 EVENT_GAP_S = 0.05        # at most 20 pushes a second between periods
 MACHINE_COLD_S = 3.0      # machine rates older than this are re-based before they are sent
+IDLE_LIMITS_S = 60.0      # with no subscriber, the plan limits are still recorded this often
 O_EVTONLY = getattr(os, "O_EVTONLY", 0x8000)
 # The settle is a kqueue timer marked NOTE_CRITICAL | NOTE_USECONDS: the LaunchAgent can be
 # installed at background QoS (KILN_FEED_PROCESS_TYPE=Background), whose ordinary timeouts the kernel coalesces by up to ~200 ms
@@ -3630,13 +3647,14 @@ class Serve:
     def run(self):
         f = self.f
         lfd = self.lsock.fileno()
+        limits_due = 0.0                 # with no subscriber only; with one, claude() reads them
         while True:
             now = time.monotonic()
             active = [s for s in self.subs.values() if s.want]
-            timeout = max(0.0, min(s.due for s in active) - now) if active else None
+            timeout = max(0.0, (min(s.due for s in active) if active else limits_due) - now)
             if self.ev_due is not None:
                 t = max(0.0, self.ev_due - now)
-                timeout = t if timeout is None else min(timeout, t)
+                timeout = min(timeout, t)
             evs = self.kq.control(None, 64, timeout)
             now = time.monotonic()
             ctl, cache, trs, fire = False, False, set(), False
@@ -3682,6 +3700,11 @@ class Serve:
                 if not self.idle:
                     self.idle, self.ev_due = True, None
                     f.ledger.hot_s = HOT_S
+                # But the plan limits are recorded: nothing else keeps them, so a covered
+                # wallpaper left a hole in the week.
+                if now >= limits_due:
+                    limits_due = now + IDLE_LIMITS_S
+                    f.limits(time.time())
                 continue
             if self.idle:
                 self.idle = False

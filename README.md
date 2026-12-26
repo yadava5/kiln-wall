@@ -168,6 +168,8 @@ designs/            the seven designs, plus _shared/ (runtime, synthetic fixture
 feed/               kiln-feed.py and its samplers (kiln-sample.py)
 tests/              feed_serve_test.py: the shared feed's protocol, against real subscribers;
                     feed_ci_test.py: the ci block, against a fake GitHub;
+                    feed_limits_test.py: the weekly limit's readings and usage resets;
+                    week_curve_test.mjs: the week's curve as each design draws it;
                     visibility/: the visibility notification's change detection
 demo/               the fixture generator and the render / error-count tools
 docs/               designing.md (the design contract and feed schema), shared-feed.md, visibility.md, media/

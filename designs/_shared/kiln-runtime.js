@@ -41,6 +41,17 @@
 //                        Seeded from the feed's `hist` block when the key matches one
 //                        of its series (cpu, gpu, mem, rx, tx, rd, wr, out_15m), or
 //                        "core:0".."core:9" (seeded from hist.cores).
+//   Kiln.week(limits, now)  the weekly limit's curve, from claude.limits: {start, end, prev
+//                        (last week's last figure or null), used, gaps, resets}, or null with
+//                        no weekly figure. used and gaps are polylines [[t, pct], ...], already
+//                        stepped (hold, then rise): draw them with straight lines and never
+//                        join two of them. used: what the readings show. gaps: usage rose by
+//                        2+ points over an hour or more with no reading, so when it rose is not
+//                        known: draw these fainter, as "no readings here". resets: [{t, from}],
+//                        usage resets inside the week; the curve starts again from 0 there.
+//   Kiln.runs(list, pct) a list of readings cut at each usage reset: [[...], [...]].
+//                        pct(item) is the item's figure. For the 24 h limits.history.
+//   Kiln.lines(polys, x, y)  polylines as one SVG path: x(t), y(pct) give the point.
 //   Kiln.reduced         true under prefers-reduced-motion: tweens snap, loops do not run.
 //   Kiln.appearance      "auto" | "light" | "dark", from the host's menu. "auto" means
 //                        the design's own day/night rule (the sun); "light"/"dark" force
@@ -236,6 +247,58 @@
       if (i) tr.data.splice(0, i);
     }
   }
+
+  // ---------- the weekly limit's curve ----------
+  // Shared by every design that draws it. week_points is the source: limits.history is only
+  // the last 24 h, and a week drawn from it was a flat 0% line up to yesterday (2026-12-26).
+  const RESET_DROP = 5;          // points: the feed's rule (kiln-feed.py, CLEANING)
+  const GAP_S = 3600, GAP_PCT = 2;   // under an hour is 1-4 px of a week: no line to misread
+  function runs(list, pct) {
+    const out = [];
+    let cur = null, last = null;
+    for (const it of list || []) {
+      const p = pct(it);
+      if (!cur || (last != null && p <= last - RESET_DROP)) out.push((cur = []));
+      cur.push(it);
+      last = p;
+    }
+    return out;
+  }
+  function week(limits, now) {
+    const L = limits && limits.seven_day;
+    if (!L || !L.resets_at || L.pct == null) return null;
+    const end = L.resets_at, start = end - 7 * 86400;
+    const inWeek = (p) => p[1] != null && p[2] !== "prev" && p[0] >= start && p[0] <= now;
+    const wp = limits.week_points || [], hist = (limits.history || []).map((h) => [h[0], h[2]]);
+    const prevs = wp.filter((p) => p[2] === "prev").concat(hist.filter((h) => h[1] != null && h[0] < start).slice(-1));
+    let pts = wp.filter(inWeek);
+    if (!pts.length) pts = hist.filter(inWeek);      // a feed older than week_points
+    const used = [], gaps = [], resets = [];
+    let cur = [[start, 0]], tl = start, pl = 0;      // the last reading's time and figure
+    for (const [t, p, tag] of pts) {
+      if (tag === "reset" || p <= pl - RESET_DROP) {
+        cur.push([t, pl]);
+        used.push(cur);
+        resets.push({ t, from: pl });
+        cur = [[t, 0]];
+        pl = 0;
+      }
+      if (p - pl >= GAP_PCT && t - tl >= GAP_S) {
+        const t0 = cur[cur.length - 1][0] === t ? t : tl;   // just after a reset: only the rise
+        cur.push([t0, pl]);
+        used.push(cur);
+        gaps.push([[t0, pl], [t, pl], [t, p]]);
+        cur = [[t, p]];
+      } else if (p > pl) cur.push([t, pl], [t, p]);
+      tl = t;
+      pl = Math.max(pl, p);
+    }
+    cur.push([now, pl]);
+    if (L.pct !== pl) cur.push([now, L.pct]);
+    used.push(cur);
+    return { start, end, prev: prevs.length ? prevs[0][1] : null, used, gaps, resets };
+  }
+  const lines = (polys, x, y) => polys.map((ps) => ps.map((p, i) => `${i ? "L" : "M"}${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`).join("")).join("");
 
   // ---------- formatters ----------
   const fmt = {
@@ -508,7 +571,7 @@
     set maxFps(v) { maxFps = Math.max(5, Math.min(60, +v || 24)); },
     get tweenMs() { return tweenMs(); },
     get glide() { return glide(); },      // true: text may glide; false: set text directly
-    reduced, num, fmt, track,
+    reduced, num, fmt, track, week, runs, lines,
     series(key) { const tr = tracked.get(key); return tr ? tr.data : []; },
     tween(from, to, fn, ms, ease) { return tween(from, to, fn, ms, ease); },
     tweenKey(key, from, to, fn, ms, ease) { return tween(from, to, fn, ms, ease, "k:" + key); },

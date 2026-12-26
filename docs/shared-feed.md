@@ -44,7 +44,9 @@ period for a transcript to be read.
   subscribed: the socket again, else the child, after the usual backoff. `--snapshot` and
   `--measure` keep a child of their own. `KILN_FEED_SHARED=0` turns the socket off.
 - **Storage.** Nothing new is written per event. The feed writes the caches it always wrote
-  (analytics every 5 min, the sparkline history every 10 s while someone draws it). The agent
+  (analytics every 5 min, the sparkline history every 10 s while someone draws it). The plan
+  limits are read once a minute with no subscriber too, and a row is added when they change:
+  a week's curve has no other source, so a covered wallpaper used to leave a hole in it. The agent
   logs nothing to disk.
 - **Started as a module.** The agent loads `kiln-feed.py` as a module rather than running it as
   the script: Python never caches the bytecode of the script it runs, and compiling 3,000 lines
