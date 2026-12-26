@@ -299,7 +299,8 @@
       pct.set(sd.pct);
       arc.set(sd.pct);
       el.set(Math.min(1, Math.max(0, (t - start) / WEEK)));
-      txt(R.cap, `used, ${dur(t - start)} in`);
+      // inside the ring: from a day in, the minutes would run into the inner arc
+      txt(R.cap, `used, ${dur(t - start).replace(/(d\s\d+\sh)\s\d+\sm$/, "$1")} in`);
       if (daysKey !== String(reset)) {
         daysKey = String(reset);
         let g = "";

@@ -123,6 +123,10 @@ try {
           check(`${name}: the unread rise is not in the solid line`, !over, "the solid line crosses it");
         }
       }
+      if (design === "glass") {
+        const cap = await page.evaluate(() => document.querySelector('[data-r="cap"]').textContent);
+        check(`${name}: days and hours only in the ring's caption`, /^used, \d+\sd(\s\d+\sh)?\sin$/.test(cap), `"${cap}"`);
+      }
       if (design === "bento") {
         // the pace label sits on the reset label's row when the week is heading for 100% or more
         for (const [projected, runout_at] of [[118, RESET - 20 * H], [260, NOW + 10 * H], [99, null], [90, null], [40, null], [null, null]]) {
