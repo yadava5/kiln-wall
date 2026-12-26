@@ -385,7 +385,7 @@
       const lim = C.limits || {}, L = lim.seven_day;
       if (!L || !L.resets_at) lamp("fc", "no limit data", "");
       else if (L.projected == null) {
-        const at = L.resets_at - WEEK + 12 * 3600;
+        const at = Kiln.forecastFrom(lim);
         lamp("fc", at > t ? `from ${WD(at)} ${F.clock(at)}` : "pace pending", "");
       } else if (L.runout_at && L.runout_at < L.resets_at) lamp("fc", `runs out ${WD(L.runout_at)} ${hhmm(L.runout_at)}`, "red");
       else lamp("fc", `lands at ${Math.round(L.projected)}%`, L.projected >= 100 - RESERVE ? "amb" : "");
@@ -1056,7 +1056,7 @@
         + T(xe + 9, yp(lw) - 2, 12, "var(--val)", "last wk") + T(xe + 9, yp(lw) + 12, 12, "var(--val)", `${lw}%`));
       rich(r.rsl, T(xe + 9, ry, 12, "var(--cyn)", "reset") + T(xe + 9, ry + 15, 12, "var(--lab)", `${WD(L.resets_at)} ${loc(L.resets_at).getDate()}`) + T(xe + 9, ry + 29, 12, "var(--lab)", F.clock(L.resets_at)));
       // forecast: not computed until 12 h in, said as a bracket on the time axis, never as a line
-      const xn = xt(t), fcAt = ws + 12 * 3600, xf = xt(fcAt), keepOut = [[px + pw - 170, yp(100 - RESERVE) + 2, px + pw, yp(100 - RESERVE) + 16]], keepPts = [];
+      const xn = xt(t), fcAt = Kiln.forecastFrom(s.claude.limits), xf = xt(fcAt), keepOut = [[px + pw - 170, yp(100 - RESERVE) + 2, px + pw, yp(100 - RESERVE) + 16]], keepPts = [];
       let fc = "";
       if (L.projected == null) {
         if (t < fcAt) {

@@ -123,7 +123,31 @@ try {
           check(`${name}: the unread rise is not in the solid line`, !over, "the solid line crosses it");
         }
       }
+      if (design === "bento") {
+        // the pace label sits on the reset label's row when the week is heading for 100% or more
+        for (const [projected, runout_at] of [[118, RESET - 20 * H], [260, NOW + 10 * H], [99, null], [90, null], [40, null], [null, null]]) {
+          Object.assign(s.claude.limits.seven_day, { projected, runout_at });
+          s.t += 1;
+          await page.evaluate((x) => window.kiln.update(x), JSON.stringify(s));
+          await page.waitForTimeout(150);
+          const hit = await page.evaluate(() => {
+            const shown = [...document.querySelectorAll("#wk-svg text")].filter((e) => e.textContent && getComputedStyle(e).display !== "none" && e.getAttribute("opacity") !== "0");
+            const b = shown.map((e) => [e.textContent, e.getBoundingClientRect()]);
+            for (let i = 0; i < b.length; i++) for (let j = i + 1; j < b.length; j++) {
+              const [m, p] = b[i], [n, q] = b[j];
+              if (p.left < q.right && q.left < p.right && p.top + 3 < q.bottom - 3 && q.top + 3 < p.bottom - 3) return `"${m}" on "${n}"`;
+            }
+            return "";
+          });
+          check(`${name}: no label on another at ${projected}%`, !hit, hit);
+          const note = await page.evaluate(() => { const e = document.getElementById("wk-fc-k"), r = document.createRange(); r.selectNodeContents(e); return [e.textContent, new Set([...r.getClientRects()].map((q) => Math.round(q.top))).size]; });
+          check(`${name}: the forecast's note is one line at ${projected}%`, note[1] === 1, `"${note[0]}" takes ${note[1]}`);
+        }
+      }
       if (kind === "reset") {
+        const from = await page.evaluate((x) => Kiln.forecastFrom && Kiln.forecastFrom(x), L);
+        const at = L.week_points.find((p) => p[2] === "reset")[0];
+        check(`${name}: forecasting starts 12 h after the usage reset`, from === at + 12 * H, `${from}, not ${at + 12 * H}`);
         const rx = WEEK[design] ? x0 + (w * (USED_RESET - START)) / (NOW - START) : x0 + (w * 4) / 24;
         const starts = subs.filter((p) => Math.abs(p[0][0] - rx) < w * 0.02 && Math.abs(p[0][1] - floor) < 0.5);
         check(`${name}: a new run starts from 0 at the reset`, starts.length === 1, `${starts.length} such runs; subpaths start at ${JSON.stringify(subs.map((p) => p[0]))}`);

@@ -49,6 +49,8 @@
 //                        2+ points over an hour or more with no reading, so when it rose is not
 //                        known: draw these fainter, as "no readings here". resets: [{t, from}],
 //                        usage resets inside the week; the curve starts again from 0 there.
+//   Kiln.forecastFrom(limits)  when the week's forecast starts: 12 h into the week, or 12 h
+//                        after its last usage reset. Until then pace and projected are null.
 //   Kiln.runs(list, pct) a list of readings cut at each usage reset: [[...], [...]].
 //                        pct(item) is the item's figure. For the 24 h limits.history.
 //   Kiln.lines(polys, x, y)  polylines as one SVG path: x(t), y(pct) give the point.
@@ -297,6 +299,12 @@
     if (L.pct !== pl) cur.push([now, L.pct]);
     used.push(cur);
     return { start, end, prev: prevs.length ? prevs[0][1] : null, used, gaps, resets };
+  }
+  function forecastFrom(limits) {
+    const L = limits && limits.seven_day;
+    if (!L || !L.resets_at) return null;
+    const cut = (limits.week_points || []).filter((p) => p[2] === "reset").pop();
+    return (cut ? cut[0] : L.resets_at - 7 * 86400) + 12 * 3600;
   }
   const lines = (polys, x, y) => polys.map((ps) => ps.map((p, i) => `${i ? "L" : "M"}${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`).join("")).join("");
 
@@ -571,7 +579,7 @@
     set maxFps(v) { maxFps = Math.max(5, Math.min(60, +v || 24)); },
     get tweenMs() { return tweenMs(); },
     get glide() { return glide(); },      // true: text may glide; false: set text directly
-    reduced, num, fmt, track, week, runs, lines,
+    reduced, num, fmt, track, week, forecastFrom, runs, lines,
     series(key) { const tr = tracked.get(key); return tr ? tr.data : []; },
     tween(from, to, fn, ms, ease) { return tween(from, to, fn, ms, ease); },
     tweenKey(key, from, to, fn, ms, ease) { return tween(from, to, fn, ms, ease, "k:" + key); },

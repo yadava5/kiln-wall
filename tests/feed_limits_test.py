@@ -78,6 +78,31 @@ class LimitsTest(unittest.TestCase):
         L, _ = self.limits(rows[:-11], rows[-12][0] + 60)      # 4 h after it: inside the 6 h look-back
         self.assertAlmostEqual(L["seven_day"]["burn_per_h"], 1.8, delta=0.1)
 
+    def test_the_forecast_after_a_reset_counts_from_it(self):
+        """40% in the day since a usage reset, 85% before it: the week ahead goes on at 40% a day."""
+        rows = self.used_a_reset()[:87]                         # up to the reset itself, at 2%
+        rows += [self.row(self.reset_t + i * DAY / 38, 2 + i) for i in range(1, 39)]
+        now = self.reset_t + DAY
+        L, _ = self.limits(rows, now)
+        w = L["seven_day"]
+        days = (RESET - self.reset_t) / DAY                     # from the usage reset to the week's end
+        self.assertEqual(w["pct"], 40)
+        self.assertAlmostEqual(w["projected"], 40 * days, delta=0.2)
+        self.assertAlmostEqual(w["pace"], 40 * days, delta=1)
+        self.assertAlmostEqual(w["runout_at"], now + 1.5 * DAY, delta=2)
+
+    def test_no_forecast_in_the_first_12_hours_after_a_reset(self):
+        rows = self.used_a_reset()                              # ends ten hours after it
+        L, _ = self.limits(rows, rows[-1][0] + 60)
+        w = L["seven_day"]
+        self.assertEqual((w["pace"], w["projected"], w["runout_at"]), (None, None, None))
+
+    def test_the_forecast_of_a_plain_week_is_its_own_average(self):
+        rows = [self.row(START + 60 + i * 3 * DAY / 30, i) for i in range(31)]
+        now = START + 3 * DAY + 60
+        L, _ = self.limits(rows, now)
+        self.assertAlmostEqual(L["seven_day"]["projected"], 70, delta=0.2)
+
     def test_a_stale_dip_is_still_not_a_reset(self):
         rows = [self.row(START + 3600 * i, p) for i, p in enumerate((10, 14, 13, 14, 15))]
         L, _ = self.limits(rows, rows[-1][0] + 60)

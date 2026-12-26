@@ -321,7 +321,7 @@
       txt(R.burn, sd.burn_per_h == null ? "–" : sd.burn_per_h.toFixed(1));
       // pace and projection are null until 12 h after the reset: say so, never draw a pace line
       if (sd.pace == null || sd.projected == null) {
-        const fat = start + 43200;
+        const fat = Kiln.forecastFrom(lim);
         txt(R.forecast, t < fat ? `No forecast until ${dayname(fat)}, ${hm(fat)}, 12 h in.` : "No forecast reported yet.");
       } else {
         // One line in a fixed slot (the facts column, 302 px, which no longer grows with its
