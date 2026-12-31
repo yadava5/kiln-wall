@@ -1,6 +1,7 @@
 #!/bin/sh
-# usage: dev-shot.sh <design dir> <out.png> [query] [virtual ms]
-# A 1512x982 @2x screenshot of a design in headless Chromium, fed by the fixture replay.
+# usage: dev-shot.sh <design dir> <out.png> [query] [virtual ms] [WIDTHxHEIGHT[@SCALE]]
+# A screenshot of a design in headless Chromium, fed by the fixture replay: 1512x982 @2x,
+# or the size given (2560x1440 is scale 1).
 # Default query "?fixture&still=8": replay 8 lines, then hold still for the shot.
 # Add &home for the real Dock and notch. This is a still of a live page; the real
 # check is KilnWall --snapshot with the live feed.
@@ -16,10 +17,11 @@
 # background QoS on the efficiency cores (2026-11-05: parallel renders pinned all
 # ten cores while the machine was in use).
 CH="$(dirname "$0")/chrome-bg.sh"
-D="$1"; OUT="$2"; Q="${3:-?fixture&still=8}"; V="${4:-15000}"
+D="$1"; OUT="$2"; Q="${3:-?fixture&still=8}"; V="${4:-15000}"; S="${5:-1512x982@2}"
+WH="${S%@*}"; case "$S" in *@*) SCALE="${S#*@}";; *) SCALE=1;; esac
 UD=$(/usr/bin/mktemp -d /tmp/kiln-dev.XXXX)
 "$CH" --disable-gpu --hide-scrollbars \
   --user-data-dir="$UD" --allow-file-access-from-files --virtual-time-budget="$V" \
-  --force-device-scale-factor=2 --window-size=1512,982 --screenshot="$OUT" "file://$D/index.html$Q" >/dev/null 2>&1
+  --force-device-scale-factor="$SCALE" --window-size="${WH%x*},${WH#*x}" --screenshot="$OUT" "file://$D/index.html$Q" >/dev/null 2>&1
 /bin/rm -r "$UD"
 /usr/bin/sips -g pixelWidth -g pixelHeight "$OUT" | /usr/bin/tail -2

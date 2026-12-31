@@ -82,6 +82,9 @@ jobs:
           git diff --exit-code -- designs/_shared/fixture.js
       - name: every look, zero errors
         run: npm run errcount
+      # The same on a monitor's page, where a design may have a second layout (Kiln.size).
+      - name: every look on a monitor, zero errors
+        run: npm run errcount -- --size 2560x1440
       # The weekly limit's curve, read back from the page: the whole week, unread rises, a reset.
       - name: the week's curve in every design
         run: node tests/week_curve_test.mjs
