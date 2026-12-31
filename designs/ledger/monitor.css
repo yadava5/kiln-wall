@@ -55,8 +55,8 @@
 .ear .nt{align-self:end;margin-bottom:.34rem}
 .ear .nt p{font-size:.95rem;line-height:1.24}
 /* the question has two lines here */
-.ear .nt .b{white-space:normal;height:2.48em;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;text-wrap:pretty}
-.ear:not(.on) .nt .b{height:auto;max-height:2.48em}
+#earB{white-space:normal;height:2.48em;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;text-wrap:balance}
+.ear:not(.on) #earB{height:auto;max-height:2.48em}
 /* laid from the page's own top margin down onto the rule, whatever the words beside it */
 .ear .press{left:calc(50vw - var(--edge) + var(--bay) - .8rem);width:18.2rem;top:-.8rem;bottom:0}
 .ear .kick{left:calc(50vw - var(--edge) + var(--bay));top:-.1rem;font-size:1rem}

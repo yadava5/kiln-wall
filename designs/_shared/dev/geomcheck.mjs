@@ -67,8 +67,9 @@ const snap = () => p.evaluate(() => {
   let root = document.getElementById("cards") || document.body; const out = {};
   while (root.children.length === 1 && root.firstElementChild.children.length) root = root.firstElementChild;
   const keyOf = (e, i) => e.id || `${e.tagName.toLowerCase()}.${[...e.classList].join(".")}#${i}`;
-  // a wrapper that has no box of its own (display: contents) stands for its children
-  const tiles = (el) => [...el.children].flatMap((t) => (t.children.length && getComputedStyle(t).display === "contents" ? tiles(t) : [t]));
+  // an element marked data-tiles only holds tiles together (a page of a spread, a column): its
+  // children are the tiles
+  const tiles = (el) => [...el.children].flatMap((t) => ("tiles" in t.dataset ? [t, ...tiles(t)] : [t]));
   tiles(root).forEach((t, i) => {
     if (/pulse|bead|spark|flash/.test(t.className)) return;
     const cs = getComputedStyle(t); if (cs.display === "none" || cs.visibility === "hidden") return;
