@@ -25,11 +25,10 @@
   --small:max(.8rem,12px);
 }
 @supports (font-size:round(down,1px,1px)){ :root{font-size:round(down,min(100vw / 128, 100vh / 72),1px)} }
-body{background-image:radial-gradient(var(--grain) .7px,transparent .8px);background-size:4px 4px}
 /* rules and bars take whole pixels; curves keep their smoothing */
 .chart line:not(.stub),.chart rect,#limitChart line,#limitChart rect,#spawnBar rect,#cores line{shape-rendering:crispEdges}
 
-.page{inset:2rem 1.8rem 0 var(--edge);column-gap:0;row-gap:0;
+.page{inset:1.8rem 1.8rem 0 var(--edge);column-gap:0;row-gap:0;
   grid-template-columns:calc(50vw - var(--edge) - 1.2rem) 2.4rem minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto;align-content:stretch}
 .mo{display:block}
 #lead,#weather,#output,#secDays,#secMatrix,#secMix,#secNews,#desk,#commits,#machine{margin-top:0!important}
@@ -47,7 +46,7 @@ body{background-image:radial-gradient(var(--grain) .7px,transparent .8px);backgr
 .mast .clock{grid-column:7}
 .mast .clock .t{font-size:4.2rem;width:2.6em}
 .mast .clock .ap{font-size:1.3rem}
-.sub{height:4px;margin-bottom:.6rem}
+.sub{height:4px;margin-bottom:.5rem}
 .period .pulse{width:.5rem;height:.5rem}
 .ear{grid-template-columns:16.4rem minmax(0,1fr);column-gap:1.6rem;padding-right:1.4rem}
 .ear .hed{font-size:2.05rem}
@@ -69,10 +68,10 @@ body{background-image:radial-gradient(var(--grain) .7px,transparent .8px);backgr
 .h3 > span:last-child{font-size:.85rem;padding-left:.5rem}
 .lbl{font-size:var(--small);margin-top:.2rem}
 .kv{font-size:.95rem;padding:0;height:1.8rem;line-height:calc(1.8rem - 1px)}
-#figures .kv,.top5 .kv{font-size:.9rem;height:1.6rem;line-height:calc(1.6rem - 1px)}
-.top5 .kv{height:1.5rem;line-height:calc(1.5rem - 1px)}
+#figures .kv,.top5 .kv{font-size:.9rem;height:1.5rem;line-height:calc(1.5rem - 1px)}
+#figures{margin-top:.6rem}
 .foot5{font-size:.9rem;margin-top:.2rem}
-.deck{font-size:1.25rem}
+.deck{font-size:1.2rem}
 
 /* the front page */
 #lead{grid-area:1/1/2/9!important}
@@ -83,7 +82,7 @@ body{background-image:radial-gradient(var(--grain) .7px,transparent .8px);backgr
 #secMix{grid-area:3/5/4/8!important}
 #secNews{grid-area:3/8/4/13!important}
 #lead .kicker{font-size:.95rem!important;margin-bottom:.2rem!important}
-#leadHed{font-size:3.5rem!important}
+#leadHed{font-size:3.4rem!important}
 #leadDeck{margin-top:.4rem!important;max-width:36rem!important}
 /* the figure he looks at most, with the three that go with it at its side and the whole week,
    reset to reset, under both */
@@ -91,7 +90,7 @@ body{background-image:radial-gradient(var(--grain) .7px,transparent .8px);backgr
 #lead{display:grid;grid-template-columns:12.4rem minmax(0,1fr);grid-template-rows:auto auto auto auto minmax(0,1fr);align-content:start}
 #lead > .kicker{grid-area:1/1}
 #lead > .hl,#limitChart{grid-column:1/-1}
-#pctBox{grid-area:4/1;margin-top:.8rem}
+#pctBox{grid-area:4/1;margin-top:1rem}
 #pctBox .fig{font-size:7.6rem!important;line-height:.8;min-width:0!important;white-space:nowrap}
 #pctBox .pc{font-size:3.4rem!important}
 #pctBox.full .fig{font-size:5.6rem!important;line-height:1.086}
@@ -99,18 +98,21 @@ body{background-image:radial-gradient(var(--grain) .7px,transparent .8px);backgr
 #pctBox .lbl{margin-top:.6rem}
 /* the three figures, a ruled line each: the figure, then what it is */
 #leadThree{grid-area:4/2;align-self:end;margin:0!important;border:0!important;padding:0!important;grid-template-columns:minmax(0,1fr)!important}
+#leadThree > div:first-child{box-shadow:0 -1px var(--hair)}
 #leadThree > div{display:flex;align-items:baseline;justify-content:space-between;height:2.4rem;line-height:2.4rem;border-bottom:1px solid var(--hair)}
 #leadThree .fig{font-size:1.9rem!important;line-height:inherit}
 #leadThree .lbl{margin:0;line-height:inherit}
-#limitChart{grid-row:5;margin-top:1rem}
+#limitChart{grid-row:5;margin-top:.8rem}
 #five{grid-area:1/2;margin:0;text-align:right;font-size:.85rem}
 
 .vig{height:12.6rem}
-#weather .fig{font-size:5.4rem!important}
+#weather .fig{font-size:5.4rem!important;line-height:.9;margin-top:.3rem}
+#weather .kv{height:1.9rem;line-height:calc(1.9rem - 1px)}
 #cond{font-size:1.9rem!important}
 
 #outHed,#ghHed{font-size:1.75rem!important;margin:0 0 .5rem!important}
-#output .fig{font-size:2.2rem!important}
+#output .fig{font-size:2.1rem!important}
+#output > div:last-child{grid-template-columns:1fr 1.25fr .85fr 1.3fr!important}
 
 .news{position:relative}
 .news div{display:grid;grid-template-columns:4.6rem minmax(0,1fr);height:1.4rem;line-height:calc(1.4rem - 1px);border-bottom:1px solid var(--hair);font-size:.88rem;white-space:nowrap}
@@ -139,15 +141,15 @@ body{background-image:radial-gradient(var(--grain) .7px,transparent .8px);backgr
 #sessT .note{grid-column:2/-1;font-size:.9rem}
 .tk{bottom:1px;height:2px}
 .tbl .row .ctx .v{width:3.2rem} .tbl .row .ctx .pc{width:3rem}
-.cb{flex:1 1 0;height:4px;align-self:center;background:var(--hair)}
+.cb{flex:1 1 0;margin-left:1.4rem;height:4px;align-self:center;background:var(--hair)}
 .cb i{display:block;height:4px;background:var(--ink2);transform-origin:0 0;transition:transform var(--kiln-tween)}
 .tbl .row.flag .cb i{background:var(--claret)}
 .tbl .empty{height:var(--rhM);line-height:var(--rhM);font-size:1.05rem}
 .tbl .row .bgk{font-size:max(.7rem,11px)}
 .dot{width:.6rem;height:.6rem;margin-right:.5rem}
-#sessT .th,#sessT .row{grid-template-columns:minmax(0,1fr) 4.8rem 11.6rem 5rem 5.2rem 10.4rem 4.8rem 4rem 4rem}
+#sessT .th,#sessT .row{grid-template-columns:minmax(0,1fr) 4.8rem 11.6rem 5rem 5rem 11.4rem 4.8rem 4rem 4rem}
 #sessT{font-size:1rem}
-#agT .th,#agT .row{grid-template-columns:8.6rem minmax(0,1fr) 9.4rem 5.4rem}
+#agT .th,#agT .row{grid-template-columns:8.6rem minmax(0,1fr) 9rem 6.6rem}
 #ghCols{grid-template-columns:minmax(0,1fr) 19.4rem!important;column-gap:1.6rem!important}
 #ghDeck{font-size:.95rem!important;max-width:none!important;--lines:1!important;margin-top:.3rem!important}
 .wire{height:4.2rem;font-size:.9rem;margin-top:.4rem}
@@ -163,6 +165,6 @@ body{background-image:radial-gradient(var(--grain) .7px,transparent .8px);backgr
 #macHed{font-size:1.5rem!important}
 
 /* ---------- the close ---------- */
-.close{grid-row:4;font-size:.9rem;margin-top:.8rem;padding:.4rem 0 .8rem;grid-template-columns:10rem repeat(12,auto)}
+.close{grid-row:4;font-size:.9rem;margin-top:.7rem;padding:.4rem 0 .7rem;grid-template-columns:10rem repeat(12,auto)}
 .close > .mo{display:flex}
 .close .lead{font-size:1rem}

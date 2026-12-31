@@ -1118,7 +1118,7 @@
     const sig = JSON.stringify(M.out) + key;
     if (sig === MX.sig) return;
     MX.sig = sig;
-    const w = MX.w, ox = S(30), cw = BIG ? Math.floor((w - ox) / 24) : (w - ox) / 24, ch = MX.ch, mid = BIG ? ch / 2 : 6.5, mm = Math.max(1, ...M.out.flat());
+    const w = MX.w, ox = S(30), cw = (w - ox) / 24, ch = MX.ch, mid = BIG ? ch / 2 : 6.5, mm = Math.max(1, ...M.out.flat());
     let g = "", best = [0, 0, 0];
     M.out.forEach((rowV, r) => {
       g += `<text x="0" y="${(r * ch + mid + 3.5 * U).toFixed(1)}" font-size="${FS}" fill="${r === row ? "var(--claret)" : "var(--ink2)"}">${M.rows[r]}</text>`;
@@ -1581,11 +1581,11 @@
     // how deep each chart is, and where its base line stands: on a monitor in rem (its depth is
     // what the page leaves it), on the MacBook in points
     const deep = (el, big, pt) => { const h = BIG ? rem(big) : pt; return [fit(el, h), h]; };
-    [LC.w, LC.h] = deep(LC.el, 10, 146); [SB.w] = deep(SB.el, 1.8, 40);
-    [OC.w, OC.h] = deep(OC.el, 8.6, 112); OC.base = OC.h - S(18); OC.amp = OC.base - S(8);
-    { const [w, h] = deep(DY.el, 14.2, 112); DY.w = w; DY.base = h - S(30); DY.amp = DY.base - S(12); }
-    { const [w, h] = deep(MX.el, 10, 118); MX.w = w; MX.ch = BIG ? Math.floor((h - S(32)) / 7) : 12.2; }
-    { const [w, h] = deep(MI.el, 10, 118); MI.w = w; MI.n = BIG ? 7 : 6; MI.rh = BIG ? Math.floor((h - S(20)) / 7) : 16.5; }
+    [LC.w, LC.h] = deep(LC.el, 9.4, 146); [SB.w] = deep(SB.el, 1.8, 40);
+    [OC.w, OC.h] = deep(OC.el, 8, 112); OC.base = OC.h - S(18); OC.amp = OC.base - S(8);
+    { const [w, h] = deep(DY.el, 13.4, 112); DY.w = w; DY.base = h - S(30); DY.amp = DY.base - S(12); }
+    { const [w, h] = deep(MX.el, 9.8, 118); MX.w = w; MX.ch = BIG ? Math.floor((h - S(32)) / 7) : 12.2; }
+    { const [w, h] = deep(MI.el, 9.8, 118); MI.w = w; MI.n = BIG ? 7 : 6; MI.rh = BIG ? Math.floor((h - S(20)) / 7) : 16.5; }
     [MB.w] = deep(MB.el, 1.9, 30);
     { const [w, h] = deep(CR.el, 4.4, 52); CR.w = w; CR.base = h - S(16); }
     // every width the update path needs is read here, never between writes
