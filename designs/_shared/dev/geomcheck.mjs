@@ -1,36 +1,26 @@
-// geomcheck.mjs <design dir> <feed.jsonl> [--verbose]
+// geomcheck.mjs <design dir> [feed.jsonl] [--size 1512x982] [--verbose]
 // Tile-geometry stress gate. Replays a recorded live feed, then drives the design through the
 // transitions a real day produces (agents spawning and returning, a session going quiet for an
 // hour, sessions opening and closing 1..6, a session waiting/failing, long names), and after every
 // update records the box of every tile (each top-level child of #cards) and every chart/svg/canvas
 // inside one. FAIL if any of them ever changes position or size. Tiles must be fixed.
+// --size: the page (default 1512x982): run it at each size a design has a layout for.
 // The feed is a .jsonl recording or a fixture.js (window.KILN_FIXTURE = {lines: [...]}); default
 // ../fixture.js, the synthetic demo feed. playwright-core: $PLAYWRIGHT_CORE (a path to its
 // index.mjs) if set, else the repo's devDependency. Chromium: chrome-bg.sh beside this folder.
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { sizeArg, positional } from "./size.mjs";
+import { fixture } from "./fixture-lines.mjs";
 const { chromium } = await import(process.env.PLAYWRIGHT_CORE || "playwright-core");
 const SHELL = new URL("../chrome-bg.sh", import.meta.url).pathname;
-const pos = process.argv.slice(2).filter((a) => !a.startsWith("--"));
+const pos = positional(process.argv.slice(2), ["--size"]), size = sizeArg(process.argv, "1512x982");
 const dir = resolve(pos[0] || "");
-if (!pos[0]) { console.error("usage: geomcheck.mjs <design dir> [feed.jsonl|fixture.js] [--verbose]"); process.exit(2); }
+if (!pos[0]) { console.error("usage: geomcheck.mjs <design dir> [feed.jsonl|fixture.js] [--size 1512x982] [--verbose]"); process.exit(2); }
 const feed = pos[1] ? resolve(pos[1]) : new URL("../fixture.js", import.meta.url).pathname;
 const verbose = process.argv.includes("--verbose");
-const text = readFileSync(feed, "utf8");
-// A fixture carries the sticky blocks (analytics, github, hist, weather, events, limits, tokens)
-// only on the lines where they changed; fill them forward so every replayed line is complete.
-const lines = /\.js$/.test(feed)
-  ? (() => {
-      const raw = JSON.parse(text.slice(text.indexOf("{", text.indexOf("KILN_FIXTURE")), text.lastIndexOf("}") + 1)).lines;
-      const last = {}, lastC = {};
-      return raw.map((l) => {
-        const x = structuredClone(l);
-        for (const k of ["analytics", "github", "hist", "weather"]) { if (k in x) last[k] = x[k]; else if (k in last) x[k] = last[k]; }
-        for (const k of ["events", "limits", "tokens"]) { if (k in x.claude) lastC[k] = x.claude[k]; else if (k in lastC) x.claude[k] = lastC[k]; }
-        return x;
-      });
-    })()
-  : text.split("\n").filter(Boolean).map((s) => JSON.parse(s));
+const lines = /\.js$/.test(feed) ? fixture(feed)
+  : readFileSync(feed, "utf8").split("\n").filter(Boolean).map((s) => JSON.parse(s));
 
 // ---- synthetic stress steps, built from the last recorded state ----
 const base = structuredClone(lines[lines.length - 1]);
@@ -65,7 +55,7 @@ for (const n of [2, 1, 2, 3, 4, 5, 6, 3, 2]) {
 }
 
 const b = await chromium.launch({ executablePath: SHELL, args: ["--allow-file-access-from-files"] });
-const p = await (await b.newContext({ viewport: { width: 1512, height: 982 } })).newPage();
+const p = await (await b.newContext({ viewport: { width: size.width, height: size.height }, deviceScaleFactor: size.dpr })).newPage();
 const errs = []; p.on("pageerror", (e) => errs.push(String(e).slice(0, 160)));
 p.on("console", (m) => { if (m.type() === "error" || /TypeError/i.test(m.text())) errs.push(m.text().slice(0, 160)); });
 await p.goto("file://" + dir + "/index.html");
@@ -77,7 +67,9 @@ const snap = () => p.evaluate(() => {
   let root = document.getElementById("cards") || document.body; const out = {};
   while (root.children.length === 1 && root.firstElementChild.children.length) root = root.firstElementChild;
   const keyOf = (e, i) => e.id || `${e.tagName.toLowerCase()}.${[...e.classList].join(".")}#${i}`;
-  [...root.children].forEach((t, i) => {
+  // a wrapper that has no box of its own (display: contents) stands for its children
+  const tiles = (el) => [...el.children].flatMap((t) => (t.children.length && getComputedStyle(t).display === "contents" ? tiles(t) : [t]));
+  tiles(root).forEach((t, i) => {
     if (/pulse|bead|spark|flash/.test(t.className)) return;
     const cs = getComputedStyle(t); if (cs.display === "none" || cs.visibility === "hidden") return;
     const k = keyOf(t, i), r = t.getBoundingClientRect();
@@ -117,7 +109,7 @@ for (const st of steps) await check(st.label, st.s);
 await b.close();
 
 const byStep = new Map(); for (const c of changes) { if (!byStep.has(c.label)) byStep.set(c.label, []); byStep.get(c.label).push(c); }
-console.log(`replayed ${lines.length} feed lines + ${steps.length} stress steps; tiles tracked ${Object.keys(ref).length}; page errors ${errs.length}${errs[0] ? " (" + errs[0] + ")" : ""}`);
+console.log(`${size.label}: replayed ${lines.length} feed lines + ${steps.length} stress steps; tiles tracked ${Object.keys(ref).length}; page errors ${errs.length}${errs[0] ? " (" + errs[0] + ")" : ""}`);
 console.log(`geometry changes: ${changes.length} (${feedChanges} during the recorded feed) across ${byStep.size} updates`);
 let shown = 0;
 for (const [label, cs] of byStep) {

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// stills.mjs: one 1512x982 @2x still per look from the synthetic fixture, plus the page errors seen.
+// stills.mjs: one still per look from the synthetic fixture, plus the page errors seen.
 //
-//   node demo/stills.mjs [out dir] [--still 130] [--only glass-dark,horizon]
+//   node demo/stills.mjs [out dir] [--still 130] [--only glass-dark,horizon] [--size 1512x982@2]
 //   npm run stills
 //
 // Each look loads designs/<design>/index.html?fixture&still=<n>[&appearance=...], which replays n
@@ -13,13 +13,13 @@ import { mkdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { LOOKS } from "./looks.mjs";
+import { sizeArg, positional } from "../designs/_shared/dev/size.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const { chromium } = await import(process.env.PLAYWRIGHT_CORE || "playwright-core");
 const args = process.argv.slice(2);
 const opt = (n, d) => { const i = args.indexOf(n); return i < 0 ? d : args[i + 1]; };
-const flagVals = new Set(["--still", "--only"].map((n) => args[args.indexOf(n) + 1]).filter(Boolean));
-const outArg = args.find((a) => !a.startsWith("--") && !flagVals.has(a));
+const outArg = positional(args, ["--still", "--only", "--size"])[0], size = sizeArg(args, "1512x982@2");
 const OUT = resolve(outArg || join(ROOT, ".release-notes/stills"));
 const STILL = +opt("--still", 130);
 const only = opt("--only", "");
@@ -30,7 +30,7 @@ const browser = await chromium.launch({ executablePath: join(ROOT, "designs/_sha
 let bad = 0;
 try {
   for (const look of looks) {
-    const ctx = await browser.newContext({ viewport: { width: 1512, height: 982 }, deviceScaleFactor: 2 });
+    const ctx = await browser.newContext({ viewport: { width: size.width, height: size.height }, deviceScaleFactor: size.dpr });
     const page = await ctx.newPage();
     const errs = [];
     page.on("pageerror", (e) => errs.push(String(e).slice(0, 200)));
