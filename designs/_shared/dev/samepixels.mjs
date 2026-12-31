@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// samepixels.mjs <other checkout> [--size 1512x982@2] [--designs bento,glass,ledger] [--out <dir>]
+// samepixels.mjs <other checkout> [--size 1512x982@2] [--designs bento,glass,ledger] [--cases "line 1,night"] [--out <dir>]
 // Do two checkouts draw the same page? Renders every case in both, in one browser on one machine,
 // and compares the pictures byte for byte. The other checkout is the reference (main):
 //   git worktree add ../wall-main main && node designs/_shared/dev/samepixels.mjs ../wall-main
@@ -19,7 +19,7 @@ import { freeze, open } from "./frozen.mjs";
 const { chromium } = await import(process.env.PLAYWRIGHT_CORE || "playwright-core");
 const HERE = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const argv = process.argv.slice(2), opt = (n, d) => { const i = argv.indexOf(n); return i < 0 ? d : argv[i + 1]; };
-const other = positional(argv, ["--size", "--designs", "--out"])[0];
+const other = positional(argv, ["--size", "--designs", "--cases", "--out"])[0];
 if (!other) { console.error("usage: samepixels.mjs <other checkout> [--size 1512x982@2] [--designs bento,glass,ledger] [--out <dir>]"); process.exit(2); }
 const size = sizeArg(argv, "1512x982@2"), designs = opt("--designs", "bento,glass,ledger").split(","), OUT = opt("--out", "");
 if (OUT) mkdirSync(OUT, { recursive: true });
@@ -36,7 +36,7 @@ const CASES = [
   ["no limits", 40, (l) => { l.claude.limits = {}; }],
   ["night", 40, (l) => { l.t += 9000; }],
   ...["clear", "cloudy", "fog", "drizzle", "rain", "snow", "storm"].map((k) => ["weather " + k, 20, null, "weather=" + k]),
-];
+].filter((c) => !opt("--cases", "") || opt("--cases", "").split(",").includes(c[0]));
 
 const browser = await chromium.launch({ executablePath: join(HERE, "designs/_shared/chrome-bg.sh"), args: ["--allow-file-access-from-files", "--hide-scrollbars"] });
 const ctx = await browser.newContext({ viewport: { width: size.width, height: size.height }, deviceScaleFactor: size.dpr });

@@ -999,8 +999,9 @@
   // GitHub's 7 x 53 grid as a printed figure, Sunday on top; each day a halftone dot
   // whose AREA tracks the count. Rings mark today and the record day.
   function calendar(G) {
-    // the github block changes only when it is polled; its width is read in measure()
-    if (G === CAL.G) return;
+    // the github block changes only when it is polled; its width is read in measure() (0 where
+    // a preset leaves the desk out)
+    if (G === CAL.G || !CAL.avail) return;
     CAL.G = G;
     const days = G.days || [], avail = CAL.avail;
     const sig = JSON.stringify(days.slice(-8)) + days.length + (G.best || []).join() + avail;
@@ -1604,10 +1605,13 @@
     // sprites are sized to their chart: rebuilt at the new width
     for (const e of MB.el.parentNode.querySelectorAll(".spr")) e.remove();
     for (const e of MI.el.parentNode.querySelectorAll(".spr")) e.remove();
-    MB.rects = []; MB.labels = []; MB.at = [];
+    MB.rects = []; MB.labels = []; MB.at = []; MB.band = null;
     MI.rows = null; MI.el.innerHTML = "";
     CR.built = false;
     if (BIG) { NEWS.key = null; FIG.A = null; }
+    // on the MacBook the weather's words are as wide as the line under them, and on a fresh page
+    // they are set before that line is: a page that comes back to that size sets them the same way
+    else if (drawn) text($("condSub"), "");
     for (const l of [earHed, leadHed, leadDeck, deskHed, condL, outHed, ghHed, ghDeck, macHed]) l.refit();
     dirty = false;
   }

@@ -162,6 +162,9 @@
 #weather .cw{flex:1 1 0}
 .chart .cf{font-size:var(--fs);line-height:1.2;height:auto}
 .chart .cf span{font-size:max(.62rem,11px)}
+.top5 .kv{gap:.6rem}
+.top5 .kv span:first-child{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.top5 .kv span:last-child{flex:none;width:4.4rem}
 .sp{padding-left:1.6rem!important;color:var(--ink2)}
 .tbl .row.flag .sp{color:var(--claret)}
 .tbl .row > .mo,.tbl .th > .mo{display:block}

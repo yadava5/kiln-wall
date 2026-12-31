@@ -1,5 +1,2 @@
-D=designs/_shared/dev; s=0
-for z in 1512x982 2560x1440 1920x1080; do node $D/geomcheck.mjs designs/ledger --size $z || s=1; done
-for z in 2560x1440 1920x1080; do timeout 100 node designs/_shared/dev-audit.mjs designs/ledger /tmp/a --seconds 20 --size $z --no-home || s=1; done
-node tests/week_curve_test.mjs --only ledger || s=1; node tests/week_curve_test.mjs --only ledger --size 2560x1440 || s=1
-exit $s
+git fetch -q --depth 1 origin main && git worktree add -q /tmp/main FETCH_HEAD && cp -r node_modules /tmp/main/
+for d in ledger glass bento; do (cd /tmp/main; echo "MAIN $d"; node designs/_shared/dev/geomcheck.mjs designs/$d | cut -c1-300 | head -5; node designs/_shared/dev-audit.mjs designs/$d /tmp/a --seconds 10 --no-home | sed -n 2,30p); done
