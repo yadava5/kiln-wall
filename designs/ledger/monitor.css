@@ -110,7 +110,7 @@
 #weather .kv{height:1.9rem;line-height:calc(1.9rem - 1px)}
 #cond{font-size:1.9rem!important}
 
-#outHed,#ghHed{font-size:1.75rem!important;margin:0 0 .5rem!important}
+#outHed,#ghHed{font-size:1.75rem!important;margin:0 0 .4rem!important}
 #output .fig{font-size:2.1rem!important}
 #output > div:last-child{grid-template-columns:1fr 1.25fr .85fr 1.3fr!important}
 
@@ -122,7 +122,7 @@
 .news .alert,.news .alert span{color:var(--claret)}
 
 /* the desk */
-#desk{grid-area:1/1/3/13!important;display:grid;grid-template-columns:subgrid;grid-template-rows:auto auto;row-gap:1rem}
+#desk{grid-area:1/1/3/13!important;display:grid;grid-template-columns:subgrid;grid-template-rows:auto auto;row-gap:.8rem}
 #sessions{grid-column:1/13}
 #field{grid-column:1/13;margin-top:0!important;display:grid;grid-template-columns:subgrid}
 #field .fa{grid-column:1/9} #field .fb{grid-column:9/13}
@@ -149,7 +149,7 @@
 .dot{width:.6rem;height:.6rem;margin-right:.5rem}
 #sessT .th,#sessT .row{grid-template-columns:minmax(0,1fr) 4.8rem 11.6rem 5rem 5rem 11.4rem 4.8rem 4rem 4rem}
 #sessT{font-size:1rem}
-#agT .th,#agT .row{grid-template-columns:8.6rem minmax(0,1fr) 9rem 6.6rem}
+#agT .th,#agT .row{grid-template-columns:8.6rem minmax(0,1fr) 9rem 7rem}
 #ghCols{grid-template-columns:minmax(0,1fr) 19.4rem!important;column-gap:1.6rem!important}
 #ghDeck{font-size:.95rem!important;max-width:none!important;--lines:1!important;margin-top:.3rem!important}
 .wire{height:4.2rem;font-size:.9rem;margin-top:.4rem}

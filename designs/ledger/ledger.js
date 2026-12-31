@@ -1471,9 +1471,9 @@
     const A = s.analytics;
     if (!A || A === FIG.A) return;
     FIG.A = A;
-    if (!FIG.rows) FIG.rows = ruled($("figures"), 5);
+    if (!FIG.rows) FIG.rows = ruled($("figures"), 4);
     const w = A.ask_wait || {}, c = A.concurrency || {}, p = A.prompts || {}, f = A.fails || {}, v = (x, g = int) => (x == null ? "–" : g(x));
-    [[`Your answer, median of ${v(w.count)}`, w.count ? F.span(w.median_s) : "–"], ["Nine in ten within", w.count ? F.span(w.p90_s) : "–"],
+    [[`Your answer, median of ${v(w.count)}`, w.count ? F.span(w.median_s) : "–"],
       ["Sessions at once", c.max == null ? "–" : `${v(c.median)}, at most ${v(c.max)}`], ["Prompts", `${v(p.d14)}, today ${v(p.today)}`],
       ["Turns that failed", `${v(f.d14)}, today ${v(f.today)}`]].forEach(([k, x], i) => FIG.rows[i](k, x));
   }
