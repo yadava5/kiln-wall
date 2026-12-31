@@ -1601,7 +1601,7 @@
     if (BIG) { const c = $("sessT").querySelector(".th .mo + .mo"); SP.w = Math.round(c.clientWidth - rem(1.6)); SP.h = rem(1.2); }
     { const p = $("earA"); EAR.room = Math.max(24, Math.floor(p.clientWidth / (parseFloat(getComputedStyle(p).fontSize) * 0.5))); }
     LC.sig = SB.sig = OC.sig = DY.sig = MX.sig = MI.sig = CAL.sig = null;
-    CAL.G = MX.A = MI.A = SB.A = DY.A = CR.sec = null;
+    CAL.G = MX.A = MI.A = SB.A = DY.A = CR.sec = OC.avF = null;
     // sprites are sized to their chart: rebuilt at the new width
     for (const e of MB.el.parentNode.querySelectorAll(".spr")) e.remove();
     for (const e of MI.el.parentNode.querySelectorAll(".spr")) e.remove();

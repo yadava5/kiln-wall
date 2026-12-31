@@ -86,6 +86,8 @@ text{font-family:"Schibsted Grotesk",sans-serif;font-variant-numeric:lining-nums
    spread, monitor.css) have no box; .mo is what only the monitor has room for. */
 .pg{display:contents}
 #lead,#desk,#weather{grid-row:3} #output,#commits{grid-row:4} #secDays,#secMatrix,#secMix,#machine{grid-row:5} #close{grid-row:6}
+/* painted row by row, as they are read, whichever page they belong to on a monitor */
+#lead{order:1} #desk{order:2} #weather{order:3} #output{order:4} #commits{order:5} #secDays{order:6} #secMatrix{order:7} #secMix{order:8} #machine{order:9} #close{order:10}
 .mo,.close > .mo{display:none}
 
 /* masthead: four parts across the full measure, the nameplate, the dateline, the ear and
