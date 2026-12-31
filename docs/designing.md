@@ -19,7 +19,7 @@ the feed schema, the performance budget and the dev tools.
   designs/
     _shared/             kiln-runtime.js (REQUIRED), homescreen.js, dock/, fixture.js (dev only),
                          chrome-bg.sh, dev-shot.sh, dev-dom.sh, dev-audit.mjs, dev/
-    bento/  flightdeck/  glass/  horizon/  ledger/  missionmap/  patchbay/
+    bento/  glass/  ledger/  missionmap/  patchbay/
 ```
 
 - Folders whose names start with `_` are not designs.
@@ -78,6 +78,57 @@ the feed schema, the performance budget and the dev tools.
     `fonts/OFL.txt`). Monospace is for machine strings only, never the default face. Use
     tabular figures.
 
+## The page's size
+
+Every design is laid out for one page, 1512×982 points at scale 2: a 14-inch MacBook. A design
+may have a second layout for a **monitor**, a page at least 1800 points wide and 16:10 or wider.
+`Kiln.size` says which one it is ("laptop" or "monitor"), `<html data-kiln-size>` repeats it for
+CSS, and `Kiln.onSize` calls when the page changes size, shape or scale: a display comes or
+goes, or takes another resolution. Ledger, Glass and Bento have one. A design without it draws
+its one layout at every size.
+
+**Composed, not enlarged.** The MacBook's page at a larger scale leaves a third of a 16:9 screen
+empty, or a chart lost in its tile. A second layout deals the parts anew for the shape, gives
+every tile content of its size, and shows more of what the feed already carries before it adds
+air. It keeps the design's character and its rules.
+
+How the three do it:
+
+- `monitor.css`, a sheet the page loads with the same condition as `Kiln.size`:
+  `<link rel="stylesheet" href="monitor.css" media="(min-width: 1800px) and (min-aspect-ratio: 16/10)">`.
+  On the MacBook it is not applied, so nothing in it can touch that layout.
+- One measure for every length. Glass and Bento count in `--u`: 1px on the MacBook,
+  `min(100vw / 1920, 100vh / 1080)` on a monitor, so 1 px at 1920×1080, 1⅓ at 2560×1440 and 2 at
+  3840×2160. The Ledger counts its monitor sheet in rem, held to whole pixels.
+- Charts drawn in script are made for a geometry chosen by `Kiln.size`, in units, and shown
+  through a `viewBox`, so type is set at the size it is shown and never scaled as a picture.
+- `Kiln.onSize` sets everything down again from `Kiln.state`: charts, rows, canvases, caches.
+  Nothing may be left of the old size (`tests/resize_test.mjs`). Ask the runtime for `on`,
+  `onBeat`, `track` and the like once, not on every rebuild.
+- If a part has to move in the document, move it by script on a monitor and keep the MacBook's
+  markup in its order: Chromium rasters a page whose elements stand in another order a few
+  pixels differently.
+
+What a monitor asks for:
+
+- **Scale 1.** No half pixels: hairlines are 1px, tiles and grids sit at multiples that come out
+  whole at 1920×1080 and 2560×1440 (three units of 1920×1080 are four pixels at 2560×1440), grid
+  lines take `shape-rendering: crispEdges`, and canvases are sized with `devicePixelRatio`.
+- **Reading distance.** A monitor's point is about 0.27 mm against the MacBook's 0.20, but it is
+  read from 70 to 90 cm instead of 50, with a quarter of the pixels. Text that is 12 to 14 points
+  on the MacBook is 16 to 19 px at 2560×1440, chart labels 14, nothing is under 12 px even at
+  1920×1080, and the figures looked at most (who waits, the week, the time) are larger again.
+- **The top edge.** A display without a notch is where a menu-bar island hangs its pill. Keep
+  about 300×70 points in the middle of the top edge free of words and figures; paper, stage or
+  sky may run through. `?home` outlines it.
+- **The Dock** as on the MacBook: no text inside `Kiln.dock`'s span.
+- Other shapes must not break. 21:9 and 16:10 may widen the columns or show the 16:9 page in
+  their middle.
+- The cost budget is the same. Count full-page layers before and after; there may not be more.
+
+When you add a second layout, the MacBook's page must stay as it is, to the pixel. Prove it with
+`samepixels.mjs` against a checkout of `main`.
+
 ## Appearance, units and the sky
 
 - **Not every design has a light and a dark look.** Glass, Bento and Ledger have two; the
@@ -85,7 +136,7 @@ the feed schema, the performance budget and the dev tools.
   preset); "light"/"dark" force its day or night look, both equally finished. Switching is
   live (`Kiln.onPrefs`): repaint canvases and cached art, leave nothing stale. Precedence:
   dev `?theme=` > forced appearance > preset theme > the sun.
-- One-look designs (Flight Deck, Horizon, Mission Map, Patchbay, and any new design unless
+- One-look designs (Mission Map, Patchbay, and any new design unless
   it is planned with two) ignore `Kiln.appearance`. Don't invent a light variant, and don't
   add cards to a design that never had them just to make a second look legible.
 - **Temperature.** The feed is Celsius. Print every temperature through `Kiln.fmt.temp` /
@@ -127,6 +178,8 @@ Kiln.fmt.wind(kmh, {unit, digits})  "10 mph" under F, "16 km/h" under C; unit:fa
 Kiln.appearance ("auto"|"light"|"dark") / Kiln.tempUnit ("F"|"C") / Kiln.onPrefs(p => {...})
 Kiln.dock -> {side: "left"|"bottom"|"right", y0, y1, x0, x1, thickness, autohide, exact} | null
 Kiln.onDock(dock => {...})        once at once, then on every change
+Kiln.size ("laptop"|"monitor") / Kiln.onSize(({w, h, dpr, size}) => {...})   the page's size class,
+                                  and every later change of the page's size, shape or scale
 Kiln.reduced                      prefers-reduced-motion: tweens snap, loops do not run
 Kiln.stats                        {frames, updates, t0}, for self-checks
 ```
@@ -286,19 +339,32 @@ fetch a headless shell with `npx playwright-core install chromium-headless-shell
 - **Fixture mode.** `index.html?fixture` replays `_shared/fixture.js`, a synthetic demo
   feed (`npm run fixture` regenerates it from `demo/make-fixture.mjs`, seeded and
   deterministic). `&period=100` sets the replay speed; `&still=<n>` replays n lines and then
-  holds still for a screenshot; `&home` draws a Dock and notch on top.
-- `_shared/dev-shot.sh <design dir> <out.png> "?fixture&still=8&home"` renders a 1512×982 @2x
-  still.
-- `_shared/dev-dom.sh <design dir> [query]` dumps the rendered DOM.
+  holds still for a screenshot; `&home` draws a Dock and notch on top (on a monitor, the room a
+  menu-bar island's pill needs).
+- **Sizes.** The tools below draw a 1512×982 page at 2x unless told otherwise: the Node ones take
+  `--size WIDTHxHEIGHT[@SCALE]` (scale 1 if left out), such as `--size 2560x1440`. Run a design
+  that has a second layout at 1512x982@2, 2560x1440 and 1920x1080, and look at 3440x1440 and
+  3840x2160.
+- `_shared/dev-shot.sh <design dir> <out.png> "?fixture&still=8&home"` renders a still; a fifth
+  argument is the size.
+- `_shared/dev-dom.sh <design dir> [query]` dumps the rendered DOM; its fourth argument is the
+  size.
 - `node _shared/dev-audit.mjs <design dir> <out dir> [--seconds 60] [--period 100]
-  [--weather rain]` runs in real time and writes a 2× `frame-NN.png` every 10 s plus
+  [--weather rain] [--size …]` runs in real time and writes a 2× `frame-NN.png` every 10 s plus
   `audit.txt` (MOVED, RESIZED, PROPORTIONAL digits, console errors). `--video` records a
   `video.webm`.
 - `_shared/dev/errcount.mjs <design dir> [feed] [query]` replays a feed and counts page
-  errors; `npm run errcount` checks every look.
+  errors; `npm run errcount` checks every look, and `npm run errcount -- --size 2560x1440` every
+  look on a monitor.
 - `_shared/dev/geomcheck.mjs <design dir> [feed]` replays a feed plus 90 synthetic
-  transitions and fails if any tile moves or resizes.
-- `npm run stills` renders one still per look into `.release-notes/stills/`.
+  transitions and fails if any tile moves or resizes. It takes the first element with several
+  children for the board; mark an element that holds tiles deeper down with `data-tiles`.
+- `_shared/dev/samepixels.mjs <other checkout>` draws Bento, Glass and Ledger from two checkouts
+  in the same 18 states each, light and dark, with time frozen, and fails on one differing
+  pixel. The reference is drawn twice: if it does not equal itself, the run does not count.
+- `tests/resize_test.mjs` resizes a running page between five pairs of sizes and compares it,
+  pixel for pixel, with a fresh page of the new size.
+- `npm run stills` renders one still per look into `.release-notes/stills/` (`-- --size …`).
 - A recording of your own live feed (`kiln-feed.py --stream > feed.jsonl`) is a good stress
   input, but it holds your session names, paths and GitHub activity: keep it out of the
   repository. `scripts/scrub-check.sh` checks the tracked tree.

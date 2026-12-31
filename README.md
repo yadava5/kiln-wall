@@ -12,7 +12,7 @@ Seven hand-built wallpaper dashboards, fed by one local feed that reads your mac
 ![Swift](https://img.shields.io/badge/app-Swift%20·%20WebKit-F05138?logo=swift&logoColor=white)
 [![MIT](https://img.shields.io/badge/license-MIT-2f6f4e)](LICENSE)
 
-<img src="docs/media/gallery.webp" alt="All ten KilnWall looks in a grid. Top row: Flight Deck, Horizon, Mission Map, Patchbay, Bento dark. Bottom row: Glass dark, Ledger dark, Bento light, Glass light, Ledger light" width="100%">
+<img src="docs/media/gallery.webp" alt="All eight KilnWall looks in a grid. Top row: Mission Map, Bento dark, Glass dark, Ledger dark. Bottom row: Patchbay, Bento light, Glass light, Ledger light" width="100%">
 
 </div>
 
@@ -33,12 +33,13 @@ Each design is a folder of HTML, SVG and JavaScript with its own type, palette a
 | | |
 |---|---|
 | <img src="docs/media/patchbay-loop.webp" alt="Patchbay, animated"> **Patchbay**<br>A modular-synth patch panel printed like Riso on black paper. Cords carry each session's numbers from its module to the panels that count them. | <img src="docs/media/missionmap-loop.webp" alt="Mission Map, animated"> **Mission Map**<br>Smoked-graphite panels over lit terrain contours. Sessions and agents are threads into a central dial, and links between panels route through its rim. |
-| <img src="docs/media/horizon-loop.webp" alt="Horizon, animated"> **Horizon**<br>The week's limit as a sun arc over a horizon of the last fourteen days. The last hour is a perspective floor, with one line per session running toward *now*. | <img src="docs/media/flightdeck-loop.webp" alt="Flight Deck, animated"> **Flight Deck**<br>A glass cockpit in B612, with Airbus ECAM colour logic: green running, cyan target, amber caution, magenta forecast, red failure. |
 | <img src="docs/media/glass-dark-loop.webp" alt="Glass Control Room, dark, animated"> **Glass Control Room** (dark)<br>Frosted panes over a painted sky that follows the real sun and weather. | <img src="docs/media/glass-light-loop.webp" alt="Glass Control Room, light, animated"> **Glass Control Room** (light)<br>The same room by day. |
 | <img src="docs/media/bento-dark-loop.webp" alt="Bento Keynote, dark, animated"> **Bento Keynote** (dark)<br>A keynote-slide bento grid, with the contrast of every ink measured against its tile. | <img src="docs/media/bento-light-loop.webp" alt="Bento Keynote, light, animated"> **Bento Keynote** (light) |
 | <img src="docs/media/ledger-dark-loop.webp" alt="The Ledger, dark, animated"> **The Ledger** (dark)<br>A broadsheet in Newsreader. The weather is an engraved plate, and the edition's name follows the sun. | <img src="docs/media/ledger-light-loop.webp" alt="The Ledger, light, animated"> **The Ledger** (light) |
 
 A 1512×982 still of every look is in [`docs/media/`](docs/media/), and an 11-second 1512×982 video of each is attached to the [latest release](https://github.com/yadava5/kiln-wall/releases/latest). All of them were captured frame by frame from the demo feed with `npm run media`.
+
+Two older designs, Flight Deck and Horizon, are kept in [`legacy/`](legacy/) and are no longer offered.
 
 ## How it works
 
@@ -111,7 +112,7 @@ npm ci
 npx playwright-core install chromium-headless-shell
 npm run fixture     # regenerate designs/_shared/fixture.js (deterministic: same seed, same bytes)
 npm run errcount    # every look replays the fixture; exits 1 on any page or console error
-npm run stills      # 1512×982 @2× PNGs of every look
+npm run stills      # 1512×982 @2× PNGs of every look (-- --size 2560x1440 for a monitor)
 npm run media       # the README loops and the release videos (needs ffmpeg, ImageMagick, img2webp)
 ```
 
@@ -154,7 +155,7 @@ Honest status: measured on an M1 Pro MacBook Pro 14 under ordinary desktop load 
 ## What is not done
 
 - **No notarized release.** You build it yourself with `scripts/install.sh`. It is ad-hoc signed by your own toolchain, not by a developer ID.
-- **Tuned for one screen size.** Every design is laid out and checked at 1512×982 points, a 14-inch MacBook Pro. It runs on any display (one window each), but other sizes are not checked.
+- **Tuned for two kinds of screen.** Every design is laid out and checked at 1512×982 points, a 14-inch MacBook Pro. Ledger, Glass and Bento have a second layout for a 16:9 monitor, checked at 2560×1440 and 1920×1080. Everything runs on any display (one window each), but other sizes are only checked for errors, and so far the second layouts have been looked at in Chromium, not in the app.
 - **Performance is over budget** on several designs (see [Performance](#performance)).
 - **The weekly-limit panels need a statusline script** to record plan limits. The feed does not call any Anthropic API.
 - **Apple Silicon only, as tested.** `build.sh` targets the host architecture; Intel is untested.
@@ -164,12 +165,14 @@ Honest status: measured on an M1 Pro MacBook Pro 14 under ordinary desktop load 
 ```
 Sources/            the app: windows per display, the feed (shared socket or child), menu panel, headless --snapshot/--measure
 page/               the fallback page shown if no design folder exists
-designs/            the seven designs, plus _shared/ (runtime, synthetic fixture, dev tools)
+designs/            the five designs, plus _shared/ (runtime, synthetic fixture, dev tools)
+legacy/             two older designs, kept but not installed, offered or tested
 feed/               kiln-feed.py and its samplers (kiln-sample.py)
 tests/              feed_serve_test.py: the shared feed's protocol, against real subscribers;
                     feed_ci_test.py: the ci block, against a fake GitHub;
                     feed_limits_test.py: the weekly limit's readings and usage resets;
                     week_curve_test.mjs: the week's curve as each design draws it;
+                    resize_test.mjs: a page resized while it runs, against a fresh one;
                     visibility/: the visibility notification's change detection
 demo/               the fixture generator and the render / error-count tools
 docs/               designing.md (the design contract and feed schema), shared-feed.md, visibility.md, media/

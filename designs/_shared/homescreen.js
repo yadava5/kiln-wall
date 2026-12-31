@@ -8,6 +8,9 @@
 //    x=58, so the left 58 pt is Dock territory where the Dock is.
 //    12 icons: Finder, Safari, Messages, FaceTime, Mail, Photos, Notes,
 //    System Settings, kitty | Google Chrome, Preview (running) | Trash.
+//  - A page with the monitor layout (Kiln.size) has no notch. The room a menu-bar island hangs
+//    its pill in, 300x70 pt in the middle of the top edge, is outlined instead: nothing that
+//    has to be read may sit there.
 //  - Desktop icons: hidden (Finder CreateDesktop=false). None to avoid.
 (function () {
   if (!/[?&]home\b/.test(location.search)) return;
@@ -15,6 +18,8 @@
   const css = `
   .hs-notch{position:fixed;left:663px;top:0;width:185px;height:32px;background:#000;
     border-radius:0 0 11px 11px;z-index:99999;pointer-events:none}
+  html[data-kiln-size=monitor] .hs-notch{left:calc(50% - 150px);width:300px;height:70px;background:none;
+    border:1px dashed rgba(255,96,96,.75);border-top:0;box-sizing:border-box}
   .hs-dock{position:fixed;left:4px;top:50%;transform:translateY(-50%);width:50px;
     padding:7px 0;border-radius:16px;z-index:99998;display:flex;flex-direction:column;
     align-items:center;gap:3px;background:rgba(48,48,54,.42);

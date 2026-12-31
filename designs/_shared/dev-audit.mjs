@@ -2,13 +2,13 @@
 // dev-audit.mjs: a one-minute recording and a layout-shift audit of one design.
 //
 //   node dev-audit.mjs <design dir> <out dir> [--seconds 60] [--period 100]
-//                      [--weather rain] [--no-video] [--no-home]
+//                      [--weather rain] [--size 1512x982@2] [--no-video] [--no-home]
 //
 // Runs the design in WebKit (the wallpaper's own engine, via Playwright) in real time,
 // replaying the captured feed (?fixture) at --period, with the Dock and notch drawn on
 // top (?home). Writes to <out dir>:
 //   video.webm      the whole run, 1512x982 (what a screen recording would show)
-//   frame-NN.png    a 2x still every 10 s, for nitpicking detail
+//   frame-NN.png    a still every 10 s, at the size's own scale (2x by default), for nitpicking detail
 //   audit.txt       what moved. After every update the page's layout is sampled
 //                   (offset boxes, which ignore transforms, so tweened bars and
 //                   needles do not count). It lists:
@@ -35,6 +35,7 @@
 // `--engine webkit` remains for a deliberate check when nobody is using the Mac.
 import { mkdirSync, writeFileSync, renameSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { sizeArg } from "./dev/size.mjs";
 
 // playwright-core: $PLAYWRIGHT_CORE (or the older $KILN_PLAYWRIGHT), a path to its index.mjs,
 // else the repo's devDependency (npm install at the repo root).
@@ -49,7 +50,8 @@ const args = process.argv.slice(2);
 const flag = (n, d) => { const i = args.indexOf(n); return i < 0 ? d : args[i + 1]; };
 const has = n => args.includes(n);
 const dir = resolve(args[0] || ""), out = resolve(args[1] || "");
-if (!args[0] || !args[1]) { console.error("usage: dev-audit.mjs <design dir> <out dir> [--seconds 60] [--period 100] [--weather kind] [--no-video] [--no-home]"); process.exit(2); }
+if (!args[0] || !args[1]) { console.error("usage: dev-audit.mjs <design dir> <out dir> [--seconds 60] [--period 100] [--weather kind] [--size 1512x982@2] [--no-video] [--no-home]"); process.exit(2); }
+const size = sizeArg(args, "1512x982@2"), view = { width: size.width, height: size.height };
 const seconds = +flag("--seconds", 60), period = +flag("--period", 100), weather = flag("--weather", "");
 mkdirSync(out, { recursive: true });
 
@@ -61,10 +63,10 @@ const browser = engineArg === "webkit"
   ? await webkit.launch()
   : await chromium.launch({ executablePath: SHELL, args: ["--allow-file-access-from-files"] });
 const ctx = await browser.newContext({
-  viewport: { width: 1512, height: 982 }, deviceScaleFactor: 2,
+  viewport: view, deviceScaleFactor: size.dpr,
   // Video only on request (--video): the audit and the 2x stills are what find defects,
   // and recordings that don't earn their keep are not wanted (2026-11-05).
-  ...(has("--video") ? { recordVideo: { dir: out, size: { width: 1512, height: 982 } } } : {}),
+  ...(has("--video") ? { recordVideo: { dir: out, size: view } } : {}),
 });
 const page = await ctx.newPage();
 const errors = [];
@@ -171,7 +173,7 @@ await ctx.close(); await browser.close();
 for (const f of readdirSync(out)) if (f.endsWith(".webm") && f !== "video.webm") renameSync(join(out, f), join(out, "video.webm"));
 
 const txt = [
-  `dev-audit ${dir}  ${seconds}s at ${period} ms${weather ? "  weather=" + weather : ""}  (${engineArg}, fixture replay)`,
+  `dev-audit ${dir}  ${seconds}s at ${period} ms${weather ? "  weather=" + weather : ""}  at ${size.label}  (${engineArg}, fixture replay)`,
   `samples ${a.samples}; runtime ${stats.updates} updates, ${(stats.frames / stats.secs).toFixed(1)} frames/s`,
   "", `MOVED (${a.moved.length})`, ...a.moved,
   "", `RESIZED (${a.resized.length})`, ...a.resized,

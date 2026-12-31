@@ -19,6 +19,27 @@
   const $ = (id) => document.getElementById(id);
   let seq = 0;
 
+  /* ---------------- the two rooms ----------------
+     On the MacBook every size here is a page point. On a monitor (Kiln.size) the room is composed
+     on a sheet of 1920 x 1080 units, K page px each (1 at 1920x1080, 4/3 at 2560x1440, 2 at
+     3840x2160; --u in monitor.css). A chart is drawn in units and its viewBox brings it to size:
+     type is set at the size it is shown and a grid line stays one pixel. AX is a chart label in
+     units: 10.5, but never under 12 px on the page. */
+  let BIG = false, K = 1, AX = 10.5;
+  function measure() {
+    BIG = Kiln.size === "monitor";
+    K = BIG ? Math.min(innerWidth / 1920, innerHeight / 1080) : 1;
+    AX = BIG ? Math.max(10.5, 12 / K) : 10.5;
+    document.documentElement.style.setProperty("--ax", +AX.toFixed(2) + "px");
+  }
+  measure();
+  const pt = (v) => (BIG ? `calc(${v} * var(--u))` : `${v}px`);    // a CSS length
+  const px = (v) => (BIG ? Math.round(v * K) : v);                  // whole page px
+  const dim = (w, h, more = "") => (BIG ? `viewBox="0 0 ${w} ${h}" style="width:${pt(w)};height:${pt(h)};${more}"` : `width="${w}" height="${h}"${more ? ` style="${more}"` : ""}`);
+  // a pane is mounted again when the page changes layout; what it asked of the runtime once stays
+  const asked = new Set();
+  const once = (k, fn) => { if (!asked.has(k)) { asked.add(k); fn(); } };
+
   /* ---------------- writing to the page without churn ---------------- */
   function txt(e, s) { s = s == null ? "" : String(s); if (e._t !== s) { e._t = s; e.textContent = s; } }
   function html(e, s) { if (e._h !== s) { e._h = s; e.innerHTML = s; } }
@@ -245,11 +266,12 @@
   /* ================= left wing ================= */
 
   /* ---- weekly limit: the ring is the week itself ---- */
+  const WK = { w: 378, h: 120 };   // the week's curve on a monitor
   function mountLimit() {
     const root = $("limit");
     root.innerHTML = `<div class="hd"><h2>Weekly limit</h2><span class="aside k" data-r="fivebox" style="display:none;gap:6px;align-items:center"><span class="dot" style="background:var(--mute);width:6px;height:6px"></span><span data-r="five"></span></span></div>
       <div class="limit">
-        <div style="margin-top:2px"><svg width="168" height="168" viewBox="0 0 168 168">
+        <div style="margin-top:${pt(2)}"><svg class="ring" ${BIG ? "" : 'width="168" height="168" '}viewBox="0 0 168 168">
           <defs><linearGradient id="ringGrad" x1="0" y1="1" x2="1" y2="0"><stop offset="0" style="stop-color:var(--claude-deep)"/><stop offset="1" style="stop-color:var(--claude)"/></linearGradient></defs>
           <circle cx="84" cy="84" r="68" fill="none" class="s-track" stroke-width="10"/>
           <circle cx="84" cy="84" r="68" fill="none" stroke="url(#ringGrad)" stroke-width="10" stroke-linecap="round" transform="rotate(-90 84 84)" data-r="arc"/>
@@ -260,8 +282,8 @@
         </svg></div>
         <div class="facts">
           <div class="fact"><span class="k">Resets</span><div class="big" data-r="reset"></div><div class="note" data-r="resetIn"></div></div>
-          <div class="fact"><span class="k">Burn rate, recent</span><div class="big num"><span data-r="burn"></span><small>% per hour</small></div><div class="note" data-r="forecast"></div></div>
-          <div><svg width="300" height="66" data-r="hist"></svg></div>
+          <div class="fact"><span class="k">Burn rate, recent</span><div class="big num"><span data-r="burn"></span><small>% per hour</small></div>${BIG ? "" : '<div class="note" data-r="forecast"></div>'}</div>
+          ${BIG ? '<div class="note wide" data-r="forecast"></div>' : ""}<div class="wide"><svg ${BIG ? dim(WK.w, WK.h) : 'width="300" height="66"'} data-r="hist"></svg></div>
         </div>
       </div>`;
     const R = refs(root);
@@ -273,7 +295,7 @@
     let daysKey = "", histKey = "";
     // the facts column's width (522 wing - 2 x 16 padding - 168 ring - 20 gap), and a canvas
     // to measure a note in the note's own font: no layout read in the update path
-    const NOTE_W = 302, MC = document.createElement("canvas").getContext("2d"), noteW = new Map();
+    const NOTE_W = BIG ? WK.w * K : 302, MC = document.createElement("canvas").getContext("2d"), noteW = new Map();
     let noteFont = "";
     function fitNote(cands) {
       if (!noteFont) { const cs = getComputedStyle(R.forecast); noteFont = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`; }
@@ -284,6 +306,10 @@
         if (w <= NOTE_W - 2) return c;
       }
       return cands[cands.length - 1];
+    }
+    if (BIG) {   // no reading yet is an empty ring and a word, not a full one
+      for (const e of [R.arc, R.elapsed]) attr(e, "visibility", "hidden");
+      pct.set(null); txt(R.burn, "–"); txt(R.reset, "–"); txt(R.forecast, "The week's limit has not been read yet.");
     }
     return (s) => {
       const lim = s.claude && s.claude.limits;
@@ -297,6 +323,10 @@
       if (R.fivebox.style.display !== fd) R.fivebox.style.display = fd;
       txt(R.five, live5 ? `Five-hour window ${Math.round(five.pct)}%${five.resets_at ? ", resets in " + dur(five.resets_at - t) : ""}` : "");
       pct.set(sd.pct);
+      if (BIG) {
+        for (const e of [R.arc, R.elapsed]) attr(e, "visibility", "visible");
+        attr(R.pct.parentNode, "class", sd.pct >= 99.5 ? "ringnum c" : "ringnum");
+      }
       arc.set(sd.pct);
       el.set(Math.min(1, Math.max(0, (t - start) / WEEK)));
       // inside the ring: from a day in, the minutes would run into the inner arc
@@ -338,8 +368,38 @@
       // the history the feed really holds: last week closing, the reset, the new week climbing
       const hist = (lim.history || []).filter((h) => h[2] != null).map((h) => ({ t: h[0], pct: h[2] }));
       const hk = hist.length + "|" + (hist.length ? hist[0].t : 0) + "|" + sd.pct + "|" + Math.floor(t / 20);
-      if (hk !== histKey) { histKey = hk; R.hist.innerHTML = limitHistory(hist, sd, t, start); }
+      if (hk !== histKey) { histKey = hk; R.hist.innerHTML = BIG ? weekCurve(lim, sd, t) : limitHistory(hist, sd, t, start); }
     };
+  }
+  // On a monitor the curve has room for the week itself, reset to reset under its days, and for
+  // where the present pace leads: a dotted line to 100% or to the reset. The ring beside it says
+  // how much and how far in; the curve says how it got there.
+  function weekCurve(lim, sd, now) {
+    const W = Kiln.week(lim, now), { w, h } = WK, pl = 36, pr = 6, top = 18, foot = h - 18;
+    if (!W) return "";
+    const x = (t) => pl + ((t - W.start) / (W.end - W.start)) * (w - pl - pr), y = (p) => foot - (Math.min(100, p) / 100) * (foot - top);
+    let g = "";
+    for (const v of [0, 50, 100]) g += `<line x1="${pl}" x2="${w - pr}" y1="${y(v)}" y2="${y(v)}" class="${v ? "g1" : "g0"}"/><text x="${pl - 6}" y="${y(v) + AX * 0.35}" text-anchor="end" class="axis">${v}%</text>`;
+    const cuts = [W.start], midnight = (t) => { const d = new Date(t * 1000); d.setHours(0, 0, 0, 0); return d.getTime() / 1000; };
+    for (let d = midnight(W.start + 93600); d < W.end; d = midnight(d + 93600)) cuts.push(d);
+    cuts.push(W.end);
+    cuts.slice(0, -1).forEach((c, i) => {
+      const a = x(c), b = x(cuts[i + 1]), d = new Date(c * 1000), today = midnight(c) === midnight(now);
+      if (i) g += `<line x1="${a.toFixed(1)}" x2="${a.toFixed(1)}" y1="${y(100)}" y2="${y(0)}" class="g1"/>`;
+      if (b - a > AX * 3.2) g += `<text x="${((a + b) / 2).toFixed(1)}" y="${h - 4}" text-anchor="middle" class="axis ${today ? "hi" : ""}">${d.toLocaleDateString("en-US", { weekday: "short" })} ${d.getDate()}</text>`;
+    });
+    g += `<path d="${Kiln.lines(W.used, x, y)}" class="s-claude used" stroke-width="2.2" fill="none" stroke-linejoin="round"/>`;
+    if (W.gaps.length) g += `<path d="${Kiln.lines(W.gaps, x, y)}" class="s-claude" stroke-width="2.2" fill="none" stroke-dasharray="1 3.5"/>`;
+    for (const c of W.resets) g += `<line x1="${x(c.t).toFixed(1)}" x2="${x(c.t).toFixed(1)}" y1="${y(c.from).toFixed(1)}" y2="${y(0)}" class="s-ink" opacity="0.45" stroke-dasharray="2 3"/>`;
+    const nx = x(now), ny = y(sd.pct), r = sd.runout_at && sd.runout_at < W.end ? sd.runout_at : null, to = r ? [x(r), y(100)] : sd.projected != null ? [x(W.end), y(sd.projected)] : null;
+    if (to && to[0] - nx > 2) {
+      g += `<path d="M${nx.toFixed(1)},${ny.toFixed(1)}L${to[0].toFixed(1)},${to[1].toFixed(1)}" class="s-claude" stroke-width="1.6" fill="none" stroke-dasharray="1.6 3.6" stroke-linecap="round"/>`;
+      const words = r ? `100% ${new Date(r * 1000).toLocaleDateString("en-US", { weekday: "short" })} ${hm(r)}` : `${Math.round(sd.projected)}% at the reset`, ww = words.length * AX * 0.56;
+      g += `<text x="${(r ? Math.min(w - pr, Math.max(pl + ww, to[0] + ww / 2)) : w - pr).toFixed(1)}" y="${(r ? y(100) - 6 : Math.max(y(100) + AX + 3, to[1] - 7)).toFixed(1)}" text-anchor="end" class="axis peak">${words}</text>`;
+      if (r) g += `<circle cx="${to[0].toFixed(1)}" cy="${to[1].toFixed(1)}" r="2.8" class="f-claude"/>`;
+    }
+    const right = nx > w * 0.8;
+    return g + `<circle cx="${nx.toFixed(1)}" cy="${ny.toFixed(1)}" r="3.6" class="f-mark"/><text x="${(nx + (right ? -7 : 7)).toFixed(1)}" y="${Math.min(foot - 4, ny + AX + 3).toFixed(1)}" text-anchor="${right ? "end" : "start"}" class="axis hi">${sd.pct}% now</text>`;
   }
   function limitHistory(hist, sd, now, resetT) {
     const HW = 300, HH = 66, pl = 30, pt = 6, pb = 16;
@@ -435,15 +495,24 @@
   // Sessions' height in the left wing; Agents fills the rest (index.html, .wing.left)
   let leftSplit = 268;
   const LEFT_REST = 928 - 3 * 10 - 262 - 74;   // the two panes' share of the wing: 562
+  const ROOMS = 6, SPW = 104, SPH = 28;   // on a monitor: rows (the pane's height is fixed), a sparkline
   function mountSessions() {
     const root = $("sessions");
-    root.innerHTML = `<div class="hd"><h2>Sessions</h2><span class="aside" data-r="sum"></span></div>
+    root.innerHTML = BIG ? `<div class="hd"><h2>Sessions</h2><span class="aside" data-r="sum"></span></div>
+      <div class="scol k"><span></span><span data-r="ctxh"></span><span class="r">15 min</span><span data-r="peakh"></span><span class="r">CPU, memory</span><span class="r">Ag.</span></div>
+      <div class="rows" data-r="rows" style="height:${ROOMS * px(46)}px;--rh:${px(46)}px"></div>` : `<div class="hd"><h2>Sessions</h2><span class="aside" data-r="sum"></span></div>
       <div class="scol k"><span></span><span data-r="ctxh"></span><span class="rate"><span>15 min</span><span data-r="peakh"></span></span><span style="text-align:right">Ag.</span></div>
       <div class="rows" data-r="rows" style="height:192px"></div>`;
     const R = refs(root);
     const make = () => {
       const e = document.createElement("div");
-      e.innerHTML = `<div class="srow">
+      e.innerHTML = BIG ? `<div class="srow">
+        <div style="min-width:0"><div class="sname" data-r="name"></div><div class="smeta"><span class="bgk" data-r="bgk">bg</span><span class="dot" data-r="dot"></span><span data-r="st"></span><span data-r="model"></span><span data-r="for"></span></div></div>
+        <div><div class="cnum num">${slot("ctx", "ctxv")}<small data-r="ctxp"></small></div><div class="bar"><i data-r="bar"></i></div></div>
+        <div class="cnum num r">${slot("o", "ov")}<small class="u1" data-r="ou"></small></div>
+        <svg ${dim(SPW, SPH)}><path data-r="fa" stroke="none" fill-opacity="0.22"/><path data-r="ln" fill="none" stroke-width="1.5" stroke-linecap="round"/></svg>
+        <div class="proc2 num r"><div>${slot("pc", "ov")}<small>%</small></div><div class="k">${slot("pm", "pmv")}<small class="u2" data-r="pmu"></small></div></div>
+        <div class="cnum num r" data-r="ag"></div><i hidden data-r="sag"></i><i hidden data-r="up"></i><div class="past r" data-r="past"></div></div>` : `<div class="srow">
         <div style="min-width:0"><div class="sname" data-r="name"></div><div class="smeta"><span class="bgk" data-r="bgk">bg</span><span class="dot" data-r="dot"></span><span data-r="st"></span><span data-r="model"></span><span data-r="for"></span></div></div>
         <div><div class="cnum num">${slot("ctx", "ctxv")}<small data-r="ctxp"></small></div><div class="bar"><i data-r="bar"></i></div></div>
         <div class="rate"><div class="cnum num">${slot("o", "ov")}<small class="u1" data-r="ou"></small></div><svg width="88" height="24" viewBox="0 0 88 24"><path data-r="fa" stroke="none" fill-opacity="0.22"/><path data-r="ln" fill="none" stroke-width="1.5" stroke-linecap="round"/></svg></div>
@@ -466,9 +535,18 @@
     };
     let peak = 1, now = 0;
     const wing = root.parentElement;
-    wing.addEventListener("transitionend", (e) => { if (e.target === wing && window.GlassSky) GlassSky.layout(); });
+    once("split", () => wing.addEventListener("transitionend", (e) => { if (e.target === wing && window.GlassSky) GlassSky.layout(); }));
+    // (rows left over on a monitor name the sessions seen last, dimmed: what the log says of each)
     const update = (row, x) => {
       const r = row.r, st = STATE[x.state] || STATE.idle;
+      if (BIG && row.gone !== !!x.gone) { row.gone = !!x.gone; row.el.firstElementChild.classList.toggle("gone", row.gone); }
+      if (x.gone) {
+        txt(r.name, hide(x.name, "Session")); css(r.bgk, "display", "none"); css(r.dot, "background", "var(--mute)"); css(r.dot, "boxShadow", "none");
+        txt(r.st, `Not open; ${says(x.last)[1].replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())}, ${hm(x.last.t)}`); css(r.st, "color", ""); txt(r.model, ""); txt(r.for, "");
+        const m = x.log, w = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
+        txt(r.past, [m.turns && w(m.turns, "turn"), m.agents && w(m.agents, "agent"), m.asks && w(m.asks, "ask")].filter(Boolean).join(", ") + (m.turns + m.agents + m.asks ? ` since ${hm(m.t0)}` : ""));
+        return;
+      }
       txt(r.name, hide(x.name, "Session"));
       css(r.bgk, "display", isBg(x) ? "" : "none");
       css(r.dot, "background", st.c); css(r.dot, "boxShadow", `0 0 6px ${st.c}`);
@@ -488,11 +566,12 @@
       const ser = x.out_per_min || [], key = ser.join(",") + "|" + peak;
       if (key !== row.sk) {
         row.sk = key;
-        const pts = ser.map((v, i) => [(i / Math.max(1, ser.length - 1)) * 88, 23 - (v / peak) * 22]);
+        const sw = BIG ? SPW : 88, sh = BIG ? SPH : 24;
+        const pts = ser.map((v, i) => [(i / Math.max(1, ser.length - 1)) * sw, sh - 1 - (v / peak) * (sh - 2)]);
         const d = smooth(pts);
         const on = (x.out_15m || 0) > 0 ? "claude" : "mute";
         attr(r.ln, "d", d); attr(r.ln, "class", "s-" + on);
-        attr(r.fa, "d", d ? `${d}L88,24L0,24Z` : ""); attr(r.fa, "class", "f-" + on);
+        attr(r.fa, "d", d ? `${d}L${sw},${sh}L0,${sh}Z` : ""); attr(r.fa, "class", "f-" + on);
       }
     };
     return (s) => {
@@ -511,7 +590,8 @@
       const win = list.length && list.every((x) => x.ctx_window === list[0].ctx_window) ? list[0].ctx_window : null;
       txt(R.ctxh, win ? `Context of ${compact(win, 0)}` : "Context");
       // four rows fit; if more are open, the ones that need you come first
-      const shown = list.length > 4 ? list.slice().sort((a, b) => isBg(a) - isBg(b) || ORDER.indexOf(stateOf(a)) - ORDER.indexOf(stateOf(b))).slice(0, 4) : list;
+      const max = BIG ? ROOMS : 4;
+      const shown = list.length > max ? list.slice().sort((a, b) => isBg(a) - isBg(b) || ORDER.indexOf(stateOf(a)) - ORDER.indexOf(stateOf(b))).slice(0, max) : list;
       const keep = list.filter((x) => shown.includes(x));
       // two or fewer: each row opens to a second band (its agents, its process), so the pane
       // holds what the feed knows about them instead of empty glass; three or four stay compact
@@ -520,6 +600,24 @@
         const m = agentsBy.get(a.sid) || new Map();
         m.set(a.type || "agent", (m.get(a.type || "agent") || 0) + 1);
         agentsBy.set(a.sid, m);
+      }
+      if (BIG) {
+        const seen = new Set(all.map((x) => x.sid)), ev = (s.claude && s.claude.events) || [];
+        const past = new Map();
+        for (let i = ev.length - 1; i >= 0; i--) {
+          const e = ev[i];
+          if (seen.has(e.sid)) continue;
+          let m = past.get(e.sid);
+          if (!m) {
+            if (keep.length >= ROOMS) continue;
+            past.set(e.sid, m = { turns: 0, agents: 0, asks: 0, t0: e.t });
+            keep.push({ gone: true, sid: "gone" + e.sid, name: e.name || "Claude", last: e, log: m });
+          }
+          if (e.kind === "done") m.turns += e.n || 1; else if (e.kind === "agent_start") m.agents++; else if (e.kind === "ask") m.asks++;
+          m.t0 = e.t;
+        }
+        keyed(R.rows, keep, (x) => x.sid, make, update, px(46), ROOMS);
+        return;
       }
       const roomy = keep.length <= 2;
       if (R.rows._roomy !== roomy) { R.rows._roomy = roomy; R.rows.classList.toggle("roomy", roomy); }
@@ -536,10 +634,11 @@
   }
 
   /* ---- agents: who is running, and who has been spawned ---- */
+  const CREW = 6;    // one-line rows on a monitor
   function mountAgents() {
     const root = $("agents");
     root.innerHTML = `<div class="hd"><h2>Agents</h2><span class="aside" data-r="sum"></span></div>
-      <div class="rows" data-r="rows" style="height:92px"></div>
+      <div class="rows" data-r="rows" style="${BIG ? `height:${CREW * px(23)}px;--rh:${px(23)}px` : "height:92px"}"></div>
       <div class="spawns">
         <div class="share" style="margin-top:0"><span class="k" style="color:var(--ink-2)">Spawned today <b class="v num" data-r="nt"></b></span><div class="sharebar" data-r="bt"></div></div>
         <div class="share"><span class="k" style="color:var(--ink-2)">In 14 days <b class="v num" data-r="n14"></b></span><div class="sharebar" data-r="b14"></div></div>
@@ -549,21 +648,22 @@
     const R = refs(root);
     const make = (a) => {
       const e = document.createElement("div");
-      e.innerHTML = `<div class="arow"><div class="atype"><span class="dot" data-r="dot"></span><span data-r="type"></span><span class="k" data-r="in"></span></div>
+      e.innerHTML = BIG ? `<div class="arow c"><div class="atype"><span class="dot" data-r="dot"></span><span data-r="type"></span></div><div class="adesc" data-r="desc"></div>
+        <div class="k r" data-r="in"></div><div class="age num" data-r="age"></div><i hidden data-r="act"></i></div>` : `<div class="arow"><div class="atype"><span class="dot" data-r="dot"></span><span data-r="type"></span><span class="k" data-r="in"></span></div>
         <div class="age num" data-r="age"></div><div class="adesc" data-r="desc"></div><div class="k" style="text-align:right;white-space:nowrap" data-r="act"></div></div>`;
       return { el: e, r: refs(e) };
     };
     let now = 0, compact = false;
     const update = (row, a) => {
       const r = row.r;
-      if (row.c !== compact) { row.c = compact; row.el.firstElementChild.classList.toggle("c", compact); }
+      if (!BIG && row.c !== compact) { row.c = compact; row.el.firstElementChild.classList.toggle("c", compact); }
       // finished agents fill the spare two-line slots: dimmed, each with when it finished
       // (review, 2026-11-05: fine to keep, as long as each says how long ago it was done)
       if (a.done || a.none) {
         // dim the content, not the row: the row's own opacity is its enter/leave fade
         row.el.firstElementChild.style.opacity = a.none ? "" : "0.72";
         css(r.dot, "background", "var(--mute)");
-        txt(r.type, a.none ? "No agents running" : a.type);
+        txt(r.type, a.none ? "None running" : a.type);
         txt(r.in, a.none ? "" : "in " + a.name);
         txt(r.age, a.none ? "" : hm(a.t));
         txt(r.desc, a.none ? "None finished in the recent log" : SHARE ? "Task hidden" : a.desc);
@@ -580,6 +680,7 @@
       txt(r.age, mclock(now - start));
       txt(r.desc, SHARE ? "Task hidden" : a.desc || "");
       html(r.act, idle > 120 ? `idle ${durSlots(idle, false)}` : "active");
+      if (BIG && idle > 120) txt(r.in, `idle ${dur(idle, false)}`);   // (one line: a quiet agent says so in place of its session)
     };
     const COLS = ["var(--machine)", "var(--agent)", "var(--ok)"];
     let shareKey = "";
@@ -594,7 +695,8 @@
       // fixed chrome), from the split Sessions set: two-line rows while they fit, one-line rows
       // when more are running, and spare two-line slots go to the last agents to finish.
       const area = LEFT_REST - leftSplit - 181;
-      const cap2 = Math.max(1, Math.floor(area / 46)), capC = Math.max(1, Math.floor(area / 23));
+      // (a monitor's pane has a fixed height and one-line rows, whoever is running)
+      const cap2 = BIG ? CREW : Math.max(1, Math.floor(area / 46)), capC = BIG ? CREW : Math.max(1, Math.floor(area / 23)), rowH = BIG ? px(23) : 46;
       const finished = (n) => (C_.events || []).filter((e) => e.kind === "agent_done").slice(-n).reverse().map((e) => {
         const i = (e.detail || "").indexOf(":");
         return { done: true, key: "d" + e.t + e.detail, t: e.t, name: hide(e.name, "Session"),
@@ -608,12 +710,12 @@
         const sess = where === 1 ? `, all in ${hide(list[0].session || list[0].sid, "Session")}` : `, in ${where} sessions`;
         txt(R.sum, n < list.length ? `${list.length} running now, the ${n} longest shown`
           : compact ? `${list.length} running now${sess}` : `${list.length} running now${back.length ? "; then the last to finish" : ""}`);
-        keyed(R.rows, list.slice(0, n).concat(back), (a) => a.key || a.id, make, update, compact ? 23 : 46, compact ? capC : cap2);
+        keyed(R.rows, list.slice(0, n).concat(back), (a) => a.key || a.id, make, update, compact && !BIG ? 23 : rowH, compact ? capC : cap2);
       } else {
         compact = false;
         const done = finished(cap2);
         txt(R.sum, done.length ? "None running; the last to finish" : "None running");
-        keyed(R.rows, done.length ? done : [{ none: true, key: "none" }], (a) => a.key, make, update, 46, cap2);
+        keyed(R.rows, done.length ? done : [{ none: true, key: "none" }], (a) => a.key, make, update, rowH, cap2);
       }
       // spawn share: today against the 14-day mix, same colours, general-purpose in sodium
       const sp = A.spawns || {}, d14 = sp.d14 || {}, td = sp.today || {};
@@ -645,10 +747,27 @@
     };
   }
 
+  /* ---- what an event of the log says: [colour, words] ---- */
+  const task = (d) => { const i = (d || "").indexOf(":"); return i > 0 ? [d.slice(0, i), SHARE ? "task hidden" : d.slice(i + 1).trim()] : [d || "agent", ""]; };
+  function says(e) {
+    const d = e.detail || "";
+    switch (e.kind) {
+      // n: turns the feed coalesced into this one event (within 10 min)
+      case "done": return ["var(--ok)", e.n > 1 ? `${e.n} turns finished` : "Finished a turn"];
+      case "ask": { const m = /^perm\s+(.+)/.exec(d); return ["var(--claude)", m ? `Asked permission for ${m[1]}` : SHARE || !d ? "Asked you a question" : `Asked: ${d}`]; }
+      case "answered": { const m = /(\d+(?:\.\d+)?)\s*s/.exec(d); return ["var(--idle)", m ? `You answered after ${dur(+m[1])}` : "You answered"]; }
+      case "remind": { const m = /(\d+)/.exec(d); return ["var(--claude)", m ? `Reminder ${m[1]} sent` : "Reminder sent"]; }
+      case "agent_start": { const [ty, tk] = task(d); return [ty === "general-purpose" ? "var(--claude)" : "var(--agent)", `Started ${ty}${tk ? ": " + tk : ""}`]; }
+      case "agent_done": { const [ty, tk] = task(d); return ["var(--mute)", `${ty} finished${tk ? ": " + tk : ""}`]; }
+      default: return ["var(--mute)", (e.kind || "event").replace(/_/g, " ") + (d && !SHARE ? ": " + d : "")];
+    }
+  }
+
   /* ---- recent activity: the event log, under the weather in the window column ---- */
   // claude.events as it stands: turns finished, asks and answers, agents started and done. Rows
   // are keyed by event, so a new one slides the others down and the oldest fades out. Each row
   // shows its clock time, not an age, so nothing in it ticks.
+  let watch = null;
   function mountActivity() {
     const root = $("activity");
     root.innerHTML = `<div class="hd"><h2>Recent activity</h2><span class="aside">newest first</span></div><div class="rows" data-r="rows"></div>`;
@@ -656,36 +775,23 @@
     // As many rows as the pane holds: its inner height below the header, in fixed 39 px rows
     // (9 at 414 px). Counted at mount and again whenever a ResizeObserver sees the pane change
     // size, never in the update path, so a count read before layout settled cannot stick.
-    const ROW_H = 39;
+    const ROW_H = px(39);
+    R.rows.style.setProperty("--rh", ROW_H + "px");
     let ROWS = 0, last = null;
     const fit = () => {
-      const n = Math.max(1, Math.floor((root.clientHeight - R.rows.offsetTop - 14) / ROW_H));
+      const n = Math.max(1, Math.floor((root.clientHeight - R.rows.offsetTop - px(14)) / ROW_H));
       if (n === ROWS) return false;
       ROWS = n;
       R.rows.style.height = n * ROW_H + "px";
       return true;
     };
     fit();
-    if (window.ResizeObserver) new ResizeObserver(() => { if (fit() && last) render(last); }).observe(root);
+    if (window.ResizeObserver) { if (watch) watch.disconnect(); watch = new ResizeObserver(() => { if (fit() && last) render(last); }); watch.observe(root); }
     const make = () => {
       const e = document.createElement("div");
       e.innerHTML = `<div class="erow"><span class="dot" data-r="dot"></span><span class="ename" data-r="name"></span><span class="etime" data-r="at"></span><span class="edesc" data-r="desc"></span></div>`;
       return { el: e, r: refs(e) };
     };
-    const task = (d) => { const i = (d || "").indexOf(":"); return i > 0 ? [d.slice(0, i), SHARE ? "task hidden" : d.slice(i + 1).trim()] : [d || "agent", ""]; };
-    function says(e) {
-      const d = e.detail || "";
-      switch (e.kind) {
-        // n: turns the feed coalesced into this one event (within 10 min)
-        case "done": return ["var(--ok)", e.n > 1 ? `${e.n} turns finished` : "Finished a turn"];
-        case "ask": { const m = /^perm\s+(.+)/.exec(d); return ["var(--claude)", m ? `Asked permission for ${m[1]}` : SHARE || !d ? "Asked you a question" : `Asked: ${d}`]; }
-        case "answered": { const m = /(\d+(?:\.\d+)?)\s*s/.exec(d); return ["var(--idle)", m ? `You answered after ${dur(+m[1])}` : "You answered"]; }
-        case "remind": { const m = /(\d+)/.exec(d); return ["var(--claude)", m ? `Reminder ${m[1]} sent` : "Reminder sent"]; }
-        case "agent_start": { const [ty, tk] = task(d); return [ty === "general-purpose" ? "var(--claude)" : "var(--agent)", `Started ${ty}${tk ? ": " + tk : ""}`]; }
-        case "agent_done": { const [ty, tk] = task(d); return ["var(--mute)", `${ty} finished${tk ? ": " + tk : ""}`]; }
-        default: return ["var(--mute)", (e.kind || "event").replace(/_/g, " ") + (d && !SHARE ? ": " + d : "")];
-      }
-    }
     const update = (row, e) => {
       const [c, what] = says(e);
       css(row.r.dot, "background", c);
@@ -715,6 +821,7 @@
 
   /* ================= the window ================= */
   const DIRS = "N NNE NE ENE E ESE SE SSE S SSW SW WSW W WNW NW NNW".split(" ");
+  const winPane = {};   // what the runtime calls, as the window mounted last wants it
   function mountWindow() {
     const root = $("window");
     // the two figures on the sky (their panes, .figcard, show only when the sky will not carry
@@ -747,27 +854,30 @@
     // whatever the period (beating on every line strobed at 100 ms), and a period change lights
     // the readout for 1.5 s. Both are CSS animations; two identical ones, alternated, restart it.
     let beat = false, flag = false;
-    Kiln.onBeat(() => {
+    winPane.beat = () => {
       R.pulse.className = "pulse " + (beat ? "b1" : "b2");
       beat = !beat;
-    });
+    };
+    once("beat", () => Kiln.onBeat(() => winPane.beat()));
     const showPeriod = (ms) => txt(R.pv, `${ms}${NB}ms`);
     showPeriod(Kiln.period);
-    Kiln.onPeriod((ms) => {
+    winPane.period = (ms) => {
       showPeriod(ms);
       R.period.classList.remove(flag ? "f1" : "f2");
       R.period.classList.add(flag ? "f2" : "f1");
       flag = !flag;
-    });
+    };
+    once("period", () => Kiln.onPeriod((ms) => winPane.period(ms)));
     const split = (t) => { const s = Kiln.fmt.clock(t); const i = s.lastIndexOf(" "); return [s.slice(0, i), s.slice(i + 1)]; };
     // The unit menu, live: both figures land in the new unit at once (a null first cancels the
     // glide, so 53 never runs down to 12) and the pane is written again now, not next minute.
-    Kiln.onPrefs((p) => {
+    winPane.prefs = (p) => {
       if (p.tempUnit === seenUnit || !Kiln.state) return;
       seenUnit = p.tempUnit;
       temp.set(null); feels.set(null);
       render(Kiln.state);
-    });
+    };
+    once("prefs", () => Kiln.onPrefs((p) => winPane.prefs(p)));
     let seenUnit = Kiln.tempUnit;
     const render = (s) => {
       const t = s.t, d = new Date(t * 1000);
@@ -819,41 +929,41 @@
   // is state.t, so the scroll speed is real time.
   function scroller(box, w, h, pad, secs) {
     box.classList.add("chart");
-    box.style.width = w + "px"; box.style.height = h + "px";
-    box.innerHTML = `<svg width="${w}" height="${h}" data-r="frame"></svg>
-      <div class="clip" style="left:${pad.l}px;width:${w - pad.l - pad.r + 2}px;height:${h}px"><svg width="${w + 40}" height="${h}" style="left:${-pad.l}px" data-r="strip"></svg></div>
-      <svg class="head" width="16" height="16" viewBox="-8 -8 16 16" style="left:${w - pad.r - 8}px;top:-8px" data-r="head"></svg>`;
+    box.style.width = pt(w); box.style.height = pt(h);
+    box.innerHTML = `<svg ${dim(w, h)} data-r="frame"></svg>
+      <div class="clip" style="left:${pt(pad.l)};width:${pt(w - pad.l - pad.r + 2)};height:${pt(h)}"><svg ${dim(w + 40, h, `left:${pt(-pad.l)}`)} data-r="strip"></svg></div>
+      <svg class="head" ${BIG ? "" : 'width="16" height="16" '}viewBox="-8 -8 16 16" style="${BIG ? `width:${pt(16)};height:${pt(16)};` : ""}left:${pt(w - pad.r - 8)};top:${pt(-8)}" data-r="head"></svg>`;
     const R = refs(box), pw = w - pad.l - pad.r, pps = pw / secs;
     let last = null;
     return {
       R, pw, ph: h - pad.t - pad.b,
       x: (t, now) => pad.l + pw - (now - t) * pps,
       slide(now) {
-        if (last != null && now > last && now - last < secs / 2) slideIn(R.strip, (now - last) * pps);
+        if (last != null && now > last && now - last < secs / 2) slideIn(R.strip, (now - last) * pps * K);
         last = now;
       },
-      head(y) { css(R.head, "transform", `translate3d(0,${y.toFixed(1)}px,0)`); },
+      head(y) { css(R.head, "transform", `translate3d(0,${(y * K).toFixed(1)}px,0)`); },
     };
   }
 
   /* ---- output tokens: the hour, and the fortnight ---- */
   function mountTokens() {
-    const root = $("tokens");
+    const root = $("tokens"), TW = BIG ? 440 : 348, TH = BIG ? 127 : 118, BW = BIG ? 208 : 186, BH = TH;
     root.innerHTML = `<div class="hd"><h2>Output tokens</h2><span class="aside" data-r="aside"></span></div>
       <div class="tokhero"><div class="hero num">${slot("hv")}<small><span class="u1" data-r="hu"></span>per min at <span data-r="hat"></span></small></div>
         <div class="k" data-r="fill"></div></div>
-      <div class="charts2"><div class="chart" style="width:348px;height:118px" data-r="hour">
-          <svg width="348" height="118" data-r="frame"></svg>
-          <div class="clip" style="left:30px;width:320px;height:118px"><svg width="400" height="118" style="left:-30px" data-r="strip">
+      <div class="charts2"><div class="chart" style="width:${pt(TW)};height:${pt(TH)}" data-r="hour">
+          <svg ${dim(TW, TH)} data-r="frame"></svg>
+          <div class="clip" style="left:${pt(30)};width:${pt(TW - 28)};height:${pt(TH)}"><svg ${dim(TW + 52, TH, `left:${pt(-30)}`)} data-r="strip">
             <defs><linearGradient id="tokGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--claude)" stop-opacity="0.42"/><stop offset="1" style="stop-color:var(--claude)" stop-opacity="0.02"/></linearGradient></defs>
             <path data-r="area" fill="url(#tokGrad)"/><path data-r="line" fill="none" class="s-claude" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
             <circle r="3.5" class="f-claude" data-r="pk"/><text class="axis peak" data-r="pkl"></text>
             <circle r="7" class="f-claude" opacity="0.22" data-r="halo"/><circle r="3.6" class="f-mark" data-r="dot"/>
             <path data-r="fl" class="s-claude" stroke-width="1.4" stroke-dasharray="2 3" fill="none"/><circle r="3" fill="none" class="s-claude" stroke-width="1.4" data-r="fc"/>
           </svg></div>
-          <svg width="348" height="118" style="position:absolute;left:0;top:0"><line data-r="avg" x1="30" x2="344" class="s-ref" stroke-dasharray="3 4"/><rect data-r="avgc" width="${76 + 8}" height="14" rx="4" opacity="0" style="fill:var(--halo)"/><text data-r="avgl" x="276" class="axis peak"></text></svg>
+          <svg ${dim(TW, TH, "position:absolute;left:0;top:0")}><line data-r="avg" x1="30" x2="${TW - 4}" class="s-ref" stroke-dasharray="3 4"/><rect data-r="avgc" width="${76 + 8}" height="14" rx="4" opacity="0" style="fill:var(--halo)"/><text data-r="avgl" x="276" class="axis peak"></text></svg>
         </div>
-        <div><svg width="186" height="118" data-r="bars"></svg></div></div>
+        <div><svg ${dim(BW, BH)} data-r="bars"></svg></div></div>
       <div class="today">
         <div><span class="k">Output today</span><div class="n num"><span data-r="ot"></span><small data-r="otu"></small></div></div>
         <div><span class="k">Cache reads</span><div class="n num"><span data-r="cr"></span><small data-r="cru"></small></div></div>
@@ -864,13 +974,13 @@
     const hero = live(R.hv, R.hu, (v) => parts(v));
     const ot = live(R.ot, R.otu, (v) => partsFixed(v, 2)), cr = live(R.cr, R.cru, (v) => partsFixed(v, 2));
     const calls = live(R.calls, null, int), hit = live(R.hit, null, (v) => v.toFixed(1));
-    const PL = 30, PW = 314, PT = 8, PH = 94;
+    const PL = 30, PW = TW - 34, PT = 8, PH = TH - 24;
     let dataKey = "", frameKey = "", minute = null, top = 1, fillHead = null;
     const xi = (i, n) => PL + (i / (n - 1)) * PW, yv = (v) => PT + PH - (Math.min(v, top) / top) * PH;
     // the average's label slots, [start x, below the line]: from the right end (short of the
     // newest point's halo) leftwards in quarter-label steps, above the line before below it.
     // Start-anchored and sized for "average 88.8k" (AVW), so its digits never drag the word.
-    const AVW = 76, AVS = [];
+    const AVW = (76 * AX) / 10.5, AVS = [];
     for (let x = PL + PW - 16 - AVW; x > PL + 4; x -= AVW / 4) AVS.push([Math.round(x), 0], [Math.round(x), 1]);
     AVS.push([PL + 4, 0], [PL + 4, 1]);
     let avSlot = 0;
@@ -883,7 +993,7 @@
       attr(R.fc, "cx", fx.toFixed(1)); attr(R.fc, "cy", fy.toFixed(1));
     } };
     // fortnight bars
-    const BW = 186, BH = 118, bpl = 28, bpb = 16;
+    const bpl = 28, bpb = 16;
     let barKey = "", btop = 1, todayBar = null;
     const by = (v) => 8 + (1 - Math.min(v, btop) / btop) * (BH - 8 - bpb);
     const todayH = { set(v) { if (!todayBar) return; const y = by(v); attr(todayBar, "y", y.toFixed(1)); attr(todayBar, "height", Math.max(1.5, by(0) - y).toFixed(1)); } };
@@ -905,9 +1015,9 @@
           frameKey = sc.top + "|" + m0;
           top = sc.top;
           let f = "";
-          for (const g of sc.grid) f += `<line x1="${PL}" x2="344" y1="${yv(g)}" y2="${yv(g)}" class="${g ? "g1" : "g0"}"/><text x="${PL - 7}" y="${yv(g) + 4}" text-anchor="end" class="axis">${axisK(g)}</text>`;
+          for (const g of sc.grid) f += `<line x1="${PL}" x2="${TW - 4}" y1="${yv(g)}" y2="${yv(g)}" class="${g ? "g1" : "g0"}"/><text x="${PL - 7}" y="${yv(g) + 4}" text-anchor="end" class="axis">${axisK(g)}</text>`;
           const m = Math.floor((n - 1) / 2);
-          f += `<text x="${PL}" y="115" class="axis">${hm(m0 - (n - 1) * 60)}</text><text x="${xi(m, n)}" y="115" text-anchor="middle" class="axis">${hm(m0 - (n - 1 - m) * 60)}</text><text x="344" y="115" text-anchor="end" class="axis">${hm(m0)}</text>`;
+          f += `<text x="${PL}" y="${TH - 3}" class="axis">${hm(m0 - (n - 1) * 60)}</text><text x="${xi(m, n)}" y="${TH - 3}" text-anchor="middle" class="axis">${hm(m0 - (n - 1 - m) * 60)}</text><text x="${TW - 4}" y="${TH - 3}" text-anchor="end" class="axis">${hm(m0)}</text>`;
           R.frame.innerHTML = f;
           dataKey = "";
         }
@@ -933,8 +1043,8 @@
           // choice changes only when a minute closes, and a slot never slides (rule 13).
           // the collision box is this label's own width (5.3 px a character, measured on the
           // 10.5 px semibold axis face), not the widest label's
-          const ay = yv(avg), pkw = (compact(full[pi]).length + 9) * 5.9, pkx = right ? px + 7 : px - 7 - pkw;
-          const avw = `average ${compact(avg)}`.length * 5.3;
+          const ay = yv(avg), pkw = ((compact(full[pi]).length + 9) * 5.9 * AX) / 10.5, pkx = right ? px + 7 : px - 7 - pkw;
+          const avw = (`average ${compact(avg)}`.length * 5.3 * AX) / 10.5;
           const cost = ([x, below]) => {
             const y0 = below ? ay + 3 : ay - 14, y1 = y0 + 12;
             if (y0 < 0 || y1 > PT + PH + 2) return Infinity;
@@ -949,7 +1059,7 @@
         }
         fill.set(filling);
         // a new minute: everything shifts one bucket left, smoothly, over one period
-        if (minute != null && m0 > minute) slideIn(R.strip, PW / (n - 1));
+        if (minute != null && m0 > minute) slideIn(R.strip, (PW / (n - 1)) * K);
         minute = m0;
       }
       // fortnight: one bar a day from analytics, today's bar live from the token counter
@@ -959,7 +1069,7 @@
         const vals = days.map((d, i) => (i === days.length - 1 && outToday != null ? Math.max(outToday, d.out) : d.out));
         const prev = vals.slice(0, -1);
         const pIdx = prev.indexOf(Math.max(...prev));
-        const bs = scale(Math.max(...vals) * 1.05, 2);
+        const bs = scale(Math.max(...vals) * 1.05, BIG ? 4 : 2);
         const bk = days.map((d) => d.date + d.out).join() + "|" + bs.top;
         const bw = (BW - bpl) / days.length;
         if (bk !== barKey) {
@@ -996,24 +1106,24 @@
 
   /* ---- this Mac ---- */
   function mountCompute() {
-    const root = $("compute");
+    const root = $("compute"), CW = BIG ? 248 : 192, CH = BIG ? 76 : 64;
     root.innerHTML = `<div class="hd"><h2>This Mac</h2><span class="aside">GPU <i class="slot" style="width:1.9em" data-r="gpu"></i>%, load <span data-r="load"></span></span></div>
       <div class="compute">
         <div>
-          <div class="hero num cpuhero" style="font-size:34px">${slot("cpu")}<small>% CPU</small></div>
-          <div class="k split" style="margin:4px 0 6px"><span>user ${slot("us")}%</span><span>system ${slot("sy")}%</span></div>
+          <div class="hero num cpuhero">${slot("cpu")}<small>% CPU</small></div>
+          <div class="k split" style="margin:${pt(4)} 0 ${pt(6)}"><span>user ${slot("us")}%</span><span>system ${slot("sy")}%</span></div>
           <div data-r="chart"></div>
         </div>
-        <div><div class="k" style="margin-bottom:5px" data-r="ch"></div><div class="cores" data-r="cores"></div></div>
+        <div><div class="k" style="margin-bottom:${pt(5)}" data-r="ch"></div><div class="cores" data-r="cores"></div></div>
         <div>
           <div class="k">Memory used</div>
-          <div class="mid num" style="margin-top:3px">${slot("mu")}<small data-r="mt"></small></div>
+          <div class="mid num" style="margin-top:${pt(3)}">${slot("mu")}<small data-r="mt"></small></div>
           <div class="memstack" data-r="stack"><i style="background:var(--machine-2)"></i><i style="background:var(--machine)"></i><i style="background:var(--machine-3)"></i></div>
           <div class="k ml"><span>wired ${slot("mw")}</span><span>active ${slot("ma")}</span><span>compressed ${slot("mc")}</span></div>
           <div class="levels" data-r="lv"><span>Normal</span><span>Warn</span><span>Critical</span></div>
-          <div class="k" style="margin-top:4px;font-size:11.5px;white-space:nowrap" data-r="swap"></div>
+          <div class="k swap" data-r="swap"></div>
         </div>
-      </div>`;
+      </div>${BIG ? `<div class="tops k"><span>Most processor</span><b data-r="t1"></b><span class="num" data-r="t1v"></span><span>Most memory</span><b data-r="t2"></b><span class="num" data-r="t2v"></span></div>` : ""}`;
     const R = refs(root);
     const cpu = live(R.cpu, null, (v) => (v >= 99.95 ? "100" : v.toFixed(1)));
     const mu = live(R.mu, null, (v) => v.toFixed(1));
@@ -1024,7 +1134,7 @@
       let acc = 0;
       segs.forEach((e, i) => { css(e, "transform", `translate3d(${(acc * 100).toFixed(2)}%,0,0) scaleX(${Math.max(0, share[i] - 0.002).toFixed(4)})`); acc += share[i]; });
     };
-    const sc = scroller(R.chart, 192, 64, { l: 28, r: 4, t: 6, b: 14 }, 45);
+    const sc = scroller(R.chart, CW, CH, { l: 28, r: 4, t: 6, b: 14 }, 45);
     sc.R.strip.innerHTML = `<defs><linearGradient id="cpuGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--machine)" stop-opacity="0.35"/><stop offset="1" style="stop-color:var(--machine)" stop-opacity="0.02"/></linearGradient></defs>
       <path data-r="a" fill="url(#cpuGrad)"/><path data-r="l" fill="none" class="s-machine" stroke-width="1.6" stroke-linejoin="round"/><circle r="3.5" class="f-machine" data-r="pk"/>`;
     // The peak's figure is anchored in the time axis, between "45 s ago" and "now"; only its dot
@@ -1034,7 +1144,7 @@
     const S = refs(sc.R.strip);
     let ctop = 0, cores = [], coreKey = -1, now = 0;
     const cy = (v) => 6 + sc.ph - (Math.min(v, ctop) / ctop) * sc.ph;
-    Kiln.track("cpu", (s) => s.sys && s.sys.cpu, 60);
+    once("cpu", () => Kiln.track("cpu", (s) => s.sys && s.sys.cpu, 60));
     return (s) => {
       const S_ = s.sys;
       if (!S_) return;
@@ -1054,8 +1164,8 @@
         const st = scale(Math.min(100, Math.max(pk.v * 1.1, 10)), 3);
         if (st.top !== ctop) {
           ctop = st.top;
-          sc.R.frame.innerHTML = st.grid.map((g) => `<line x1="28" x2="188" y1="${cy(g)}" y2="${cy(g)}" class="${g ? "g1" : "g0"}"/><text x="21" y="${cy(g) + 4}" text-anchor="end" class="axis">${axisK(g)}%</text>`).join("")
-            + `<text x="28" y="61" class="axis">45 s ago</text><text x="90" y="61" class="axis peak" data-r="pkl"></text><text x="188" y="61" text-anchor="end" class="axis">now</text>`;
+          sc.R.frame.innerHTML = st.grid.map((g) => `<line x1="28" x2="${CW - 4}" y1="${cy(g)}" y2="${cy(g)}" class="${g ? "g1" : "g0"}"/><text x="21" y="${cy(g) + 4}" text-anchor="end" class="axis">${axisK(g)}%</text>`).join("")
+            + `<text x="28" y="${CH - 3}" class="axis">45 s ago</text><text x="${BIG ? 112 : 90}" y="${CH - 3}" class="axis peak" data-r="pkl"></text><text x="${CW - 4}" y="${CH - 3}" text-anchor="end" class="axis">now</text>`;
           pkl = sc.R.frame.querySelector("[data-r=pkl]");
         }
         const pts = ser.map((p) => [sc.x(p.t, now), cy(p.v)]);
@@ -1092,6 +1202,10 @@
         txt(R.mw, f3(m.wired / GIB)); txt(R.ma, f3(m.active / GIB)); txt(R.mc, f3(m.compressed / GIB));
         [...R.lv.children].forEach((e, i) => { const on = ["normal", "warn", "critical"][i] === m.pressure, c = on ? "on " + m.pressure : ""; if (e.className !== c) e.className = c; });
       }
+      if (BIG) for (const [k, l, f] of [["t1", S_.top_cpu, (v) => v.toFixed(1) + NB + "%"], ["t2", S_.top_mem, (v) => (v / GIB).toFixed(2) + NB + "GB"]]) {
+        const p = (l || [])[0];
+        txt(R[k], p ? (SHARE ? "a process" : p[0]) : "–"); txt(R[k + "v"], p ? f(p[1]) : "");
+      }
       txt(R.swap, `Pressure, kernel level. Swap ${S_.swap == null ? "–" : (S_.swap / GIB).toFixed(1)} GB`);
     };
   }
@@ -1100,17 +1214,17 @@
   function mountIO() {
     const root = $("io");
     root.innerHTML = `<div class="io">
-      <div><div class="hd" style="margin-bottom:6px"><h2>Network</h2><span class="aside">45 s, peak <i class="slot" style="width:1.9em" data-r="na"></i><span style="display:inline-block;width:2.65em;padding-left:0.25em" data-r="nau"></span></span></div>
-        <div style="display:flex;gap:14px;align-items:center">
-          <div style="white-space:nowrap;width:118px;flex:none"><div class="mid num" style="color:var(--machine)">${slot("rx")}<small data-r="rxu"></small></div><div class="mid num" style="color:var(--agent);margin-top:8px">${slot("tx")}<small data-r="txu"></small></div></div>
+      <div><div class="hd tight"><h2>Network</h2><span class="aside">45 s, peak <i class="slot" style="width:1.9em" data-r="na"></i><span style="display:inline-block;width:2.65em;padding-left:0.25em" data-r="nau"></span></span></div>
+        <div class="netrow">
+          <div class="rates"><div class="mid num" style="color:var(--machine)">${slot("rx")}<small data-r="rxu"></small></div><div class="mid num" style="color:var(--agent);margin-top:${pt(8)}">${slot("tx")}<small data-r="txu"></small></div></div>
           <div data-r="chart"></div></div></div>
-      <div><div class="hd" style="margin-bottom:6px"><h2>Disk</h2><span class="aside" data-r="dt"></span></div>
+      <div><div class="hd tight"><h2>Disk</h2><span class="aside" data-r="dt"></span></div>
         <div class="mid num"><span data-r="df"></span><small>GB free</small></div>
-        <div class="bar ice" style="margin:8px 0 7px"><i data-r="db"></i></div>
+        <div class="bar ice" style="margin:${pt(8)} 0 ${pt(7)}"><i data-r="db"></i></div>
         <div class="k rw"><span>read</span>${slot("rd")}<span data-r="rdu"></span><span>write</span>${slot("wr")}<span data-r="wru"></span></div></div>
-      <div><div class="hd" style="margin-bottom:6px"><h2>Battery</h2></div>
+      <div><div class="hd tight"><h2>Battery</h2></div>
         <div class="mid num"><span data-r="bp"></span><small>%</small></div>
-        <svg width="76" height="20" style="margin:8px 0 6px"><rect x="0.5" y="0.5" width="68" height="19" rx="5.5" fill="none" class="s-ink" opacity="0.4"/><rect x="71" y="6.5" width="3" height="7" rx="1.5" class="f-ink" opacity="0.4"/><rect x="3" y="3" width="63" height="14" rx="3.5" class="batt-fill" data-r="bf"/></svg>
+        <svg ${dim(76, 20, `margin:${pt(BIG ? 6 : 8)} 0 ${pt(BIG ? 3 : 6)}`)}><rect x="0.5" y="0.5" width="68" height="19" rx="5.5" fill="none" class="s-ink" opacity="0.4"/><rect x="71" y="6.5" width="3" height="7" rx="1.5" class="f-ink" opacity="0.4"/><rect x="3" y="3" width="63" height="14" rx="3.5" class="batt-fill" data-r="bf"/></svg>
         <div class="k" data-r="bs"></div></div>
     </div>`;
     const R = refs(root);
@@ -1120,12 +1234,14 @@
     const bp = live(R.bp, null, (v) => String(Math.round(v)));
     const db = { set: (v) => css(R.db, "transform", `scaleX(${v.toFixed(4)})`) };
     const bf = { set: (v) => attr(R.bf, "width", ((63 * Math.max(2, Math.min(100, v))) / 100).toFixed(2)) };
-    const NW = 150, NH = 52, mid = NH / 2;
+    const NW = BIG ? 218 : 150, NH = BIG ? 72 : 52, mid = NH / 2;
     const sc = scroller(R.chart, NW + 34, NH, { l: 0, r: 34, t: 0, b: 0 }, 45);
     sc.R.strip.innerHTML = `<path data-r="ua" class="f-machine" fill-opacity="0.28"/><path data-r="ul" class="s-machine" fill="none" stroke-width="1.4"/><path data-r="da" class="f-agent" fill-opacity="0.26"/><path data-r="dl" class="s-agent" fill="none" stroke-width="1.4"/>`;
     const S = refs(sc.R.strip);
-    Kiln.track("rx", (s) => s.sys && s.sys.net && s.sys.net.rx_bps, 60);
-    Kiln.track("tx", (s) => s.sys && s.sys.net && s.sys.net.tx_bps, 60);
+    once("net", () => {
+      Kiln.track("rx", (s) => s.sys && s.sys.net && s.sys.net.rx_bps, 60);
+      Kiln.track("tx", (s) => s.sys && s.sys.net && s.sys.net.tx_bps, 60);
+    });
     let top = 0;
     return (s) => {
       const S_ = s.sys;
@@ -1172,7 +1288,7 @@
   function mountProcs() {
     const root = $("procs");
     root.innerHTML = `<div class="hd"><h2>Processes</h2><span class="aside">now, by CPU and by memory</span></div>
-      <div class="procs"><div><div class="k" style="margin-bottom:4px">CPU, % of one core</div><div data-r="cpu"></div></div><div><div class="k" style="margin-bottom:4px">Memory</div><div data-r="mem"></div></div></div>`;
+      <div class="procs"><div><div class="k" style="margin-bottom:${pt(4)}">CPU, % of one core</div><div data-r="cpu"></div></div><div><div class="k" style="margin-bottom:${pt(4)}">Memory</div><div data-r="mem"></div></div></div>`;
     const R = refs(root);
     const rows = (box, list, f) => html(box, list.slice(0, 10).map(([n, v]) => `<div class="proc"><span>${esc(SHARE ? "process" : n)}</span><span class="num">${f(v)}</span></div>`).join(""));
     return (s) => {
@@ -1185,9 +1301,9 @@
 
   /* ---- the last 14 days (week preset) ---- */
   function mountFortnight() {
-    const root = $("fortnight");
+    const root = $("fortnight"), W = BIG ? 666 : 552, H = BIG ? 226 : 170;
     root.innerHTML = `<div class="hd"><h2>The last 14 days</h2><span class="aside" data-r="range"></span></div>
-      <svg width="552" height="170" data-r="bars"></svg>
+      <svg ${dim(W, H)} data-r="bars"></svg>
       <div class="today" style="grid-template-columns:repeat(5,1fr)" data-r="tot"></div>`;
     const R = refs(root);
     let key = "";
@@ -1197,7 +1313,7 @@
       const k = JSON.stringify([days.map((d) => d.out), A.prompts, A.fails, A.ask_wait, A.concurrency]);
       if (k === key) return;
       key = k;
-      const W = 552, H = 170, pl = 32, pb = 18, pt = 16, sc = scale(Math.max(...days.map((d) => d.out)), 2);
+      const pl = 32, pb = 18, pt = 16, sc = scale(Math.max(...days.map((d) => d.out)), BIG ? 4 : 2);
       const y = (v) => pt + (1 - v / sc.top) * (H - pt - pb), bw = (W - pl) / days.length;
       let g = sc.grid.map((v) => `<line x1="${pl}" x2="${W}" y1="${y(v)}" y2="${y(v)}" class="${v ? "g1" : "g0"}"/><text x="${pl - 6}" y="${y(v) + 3.5}" text-anchor="end" class="axis">${axisK(v)}</text>`).join("");
       days.forEach((d, i) => {
@@ -1220,7 +1336,8 @@
 
   /* ---- GitHub, this year: the real contribution calendar, in sodium ---- */
   function mountGitHub() {
-    const root = $("github");
+    // (a calendar column is 12 units on a monitor: 12, 16 or 24 whole pixels)
+    const root = $("github"), CAL = BIG ? { w: 666, h: 118, pl: 30, pitch: 12, cell: Math.round(10 * K) / K, top: 16, r: 7.6 } : { w: 553, h: 102, pl: 26, pitch: 9.95, cell: 8, top: 14, r: 6.4 };
     root.innerHTML = `<div class="hd"><h2>GitHub, this year</h2><span class="aside" data-r="aside"></span></div>
       <div class="ghstats" style="margin-top:0">
         <div><div class="hero num" data-r="tot"></div><span class="k">contributions</span></div>
@@ -1229,21 +1346,25 @@
         <div><span class="k">Streak</span><div class="n num"><span data-r="streak"></span><small data-r="su"></small></div></div>
         <div><span class="k">Best day, circled</span><div class="n num"><span data-r="best"></span><small data-r="bd"></small></div></div>
       </div>
-      <div style="margin-top:8px"><svg width="553" height="102" data-r="cal"></svg></div>
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:2px" class="k"><span>Month totals under each month. Per day:</span><span style="display:flex;gap:10px" data-r="legend"></span></div>
+      <div style="margin-top:${pt(8)}"><svg ${dim(CAL.w, CAL.h)} data-r="cal"></svg></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:${pt(2)}" class="k"><span>Month totals under each month. Per day:</span><span style="display:flex;gap:${pt(10)}" data-r="legend"></span></div>
       <div class="latest"><span><span class="k">Latest </span><b data-r="lt"></b></span><span class="k" style="color:var(--ink-2)" data-r="la"></span></div>
-      <div style="margin-top:9px"><div class="hd" style="margin:0"><span class="k">Commits by repo</span><span class="k" data-r="cpi"></span></div>
-        <div class="sharebar" style="height:10px;border-radius:4px;margin-top:6px" data-r="rb"></div><div class="legend" style="margin-top:6px" data-r="rl"></div></div>`;
+      <div style="margin-top:${pt(9)}"><div class="hd" style="margin:0"><span class="k">Commits by repo</span><span class="k" data-r="cpi"></span></div>
+        <div class="sharebar" style="height:${pt(10)};border-radius:4px;margin-top:${pt(6)}" data-r="rb"></div><div class="legend" style="margin-top:${pt(6)}" data-r="rl"></div></div>`;
     const R = refs(root);
     const tot = live(R.tot, null, int), today = live(R.today, null, int), week = live(R.week, null, int);
     const LV = [[0, "var(--cal-0)"], [1, "var(--cal-1)"], [10, "var(--cal-2)"], [20, "var(--cal-3)"], [50, "var(--cal-4)"]];
     const level = (n) => LV.reduce((acc, [min], i) => (n >= min ? i : acc), 0);
     R.legend.innerHTML = [["0", 0], ["1–9", 1], ["10–19", 2], ["20–49", 3], ["50+", 4]]
-      .map(([l, i]) => `<span style="display:inline-flex;align-items:center;gap:4px"><i style="width:9px;height:9px;border-radius:2px;background:${LV[i][1]};display:inline-block"></i>${l}</span>`).join("");
+      .map(([l, i]) => `<span style="display:inline-flex;align-items:center;gap:${pt(4)}"><i style="width:${pt(9)};height:${pt(9)};border-radius:2px;background:${LV[i][1]};display:inline-block"></i>${l}</span>`).join("");
     let calKey = "", repoKey = "";
     return (s) => {
       const G = s.github;
-      if (!G || !G.days) { txt(R.aside, "GitHub has not reported yet"); return; }
+      if (!G || !G.days) {
+        txt(R.aside, "GitHub has not reported yet");
+        if (BIG) { for (const f of [tot, today, week]) f.set(null); for (const e of [R.streak, R.best, R.lt]) txt(e, "–"); }
+        return;
+      }
       const t = s.t, days = G.days;
       tot.set(G.total_year); today.set(G.today); week.set(G.week);
       txt(R.streak, G.streak); txt(R.su, G.streak === 1 ? "day" : "days");
@@ -1257,15 +1378,15 @@
       const ck = days.length + days[0][0] + days[days.length - 1][0] + "|" + G.total_year + "|" + G.today + "|" + best[0];
       if (ck !== calKey) {
         calKey = ck;
-        const pl = 26, pitch = 9.95, cell = 8, top = 14, gw = pl + Math.ceil(days.length / 7) * pitch;
+        const { pl, pitch, cell, top } = CAL, gw = pl + Math.ceil(days.length / 7) * pitch;
         let g = "";
-        ["Mon", "Wed", "Fri"].forEach((d, j) => (g += `<text x="${pl - 5}" y="${top + (1 + j * 2) * pitch + 7}" text-anchor="end" class="axis">${d}</text>`));
+        ["Mon", "Wed", "Fri"].forEach((d, j) => (g += `<text x="${pl - 5}" y="${top + (1 + j * 2) * pitch + (BIG ? cell / 2 + AX * 0.35 : 7)}" text-anchor="end" class="axis">${d}</text>`));
         const months = [], seen = {};
         days.forEach(([ds, n], i) => {
           const col = Math.floor(i / 7), row = i % 7, x = pl + col * pitch, y = top + row * pitch;
           const isToday = i === days.length - 1, isBest = ds === best[0];
           g += `<rect x="${x.toFixed(2)}" y="${y.toFixed(2)}" width="${cell}" height="${cell}" rx="1.8" style="fill:${LV[level(n)][1]}"${isToday ? ` class="s-mark" stroke-width="1.2"` : ""}/>`;
-          if (isBest) g += `<circle cx="${(x + cell / 2).toFixed(2)}" cy="${(y + cell / 2).toFixed(2)}" r="6.4" fill="none" class="s-mark" stroke-width="1.3"/>`;
+          if (isBest) g += `<circle cx="${(x + cell / 2).toFixed(2)}" cy="${(y + cell / 2).toFixed(2)}" r="${CAL.r}" fill="none" class="s-mark" stroke-width="1.3"/>`;
           const key = ds.slice(0, 7);
           if (!(key in seen)) { seen[key] = months.length; months.push({ ds, col, total: 0 }); }
           months[seen[key]].total += n;
@@ -1276,7 +1397,7 @@
           // a sliver of a month (under two columns) would collide with its neighbour's label
           if (!last && months[i + 1].col - m.col < 2) return;
           const label = new Date(m.ds + "T12:00:00").toLocaleDateString("en-US", { month: "short" });
-          g += `<text x="${x.toFixed(1)}" y="9" text-anchor="${a}" class="axis">${label}</text>`;
+          g += `<text x="${x.toFixed(1)}" y="${BIG ? 10 : 9}" text-anchor="${a}" class="axis">${label}</text>`;
           g += `<text x="${x.toFixed(1)}" y="${top + 7 * pitch + 13}" text-anchor="${a}" class="axis ${m.total >= 1500 ? "hi" : ""}">${int(m.total)}</text>`;
         });
         R.cal.innerHTML = g;
@@ -1289,16 +1410,16 @@
       txt(R.cpi, `${int(G.commits_year || 0)} commits, ${int(G.prs_year || 0)} PRs, ${int(G.issues_year || 0)} issues`);
       // where this year's commits went: the top three repos and the rest, on one bar
       const repos = (G.repos || []).slice().sort((a, b) => b[1] - a[1]);
-      const rk = JSON.stringify([repos.slice(0, 3), G.commits_year, repos.length]);
+      const LEAD = BIG ? 5 : 3, rk = JSON.stringify([repos.slice(0, LEAD), G.commits_year, repos.length]);
       if (rk !== repoKey && repos.length) {
         repoKey = rk;
-        const lead = repos.slice(0, 3), total = G.commits_year || repos.reduce((a, r) => a + r[1], 0);
+        const lead = repos.slice(0, LEAD), total = G.commits_year || repos.reduce((a, r) => a + r[1], 0);
         const rest = Math.max(0, total - lead.reduce((a, r) => a + r[1], 0));
-        const shades = ["var(--cal-4)", "var(--cal-3)", "color-mix(in srgb, var(--claude) 55%, transparent)", "var(--track)"];
+        const shades = ["var(--cal-4)", "var(--cal-3)", "color-mix(in srgb, var(--claude) 55%, transparent)", ...(BIG ? ["color-mix(in srgb, var(--claude) 38%, transparent)", "color-mix(in srgb, var(--claude) 24%, transparent)"] : ["var(--track)"])];
         const segs = lead.map((r, i) => [hide(r[0].split("/").pop(), "repo"), r[1], shades[i]]);
-        if (repos.length > 3) segs.push([`${repos.length - 3} more repos`, rest, "color-mix(in srgb, var(--ink) 22%, transparent)"]);
+        if (repos.length > LEAD) segs.push([`${repos.length - LEAD} more repos`, rest, "color-mix(in srgb, var(--ink) 22%, transparent)"]);
         html(R.rb, segs.map(([, n, c]) => `<i style="width:calc(${((n / total) * 100).toFixed(2)}% - 2px);background:${c}"></i>`).join(""));
-        html(R.rl, segs.map(([k, n, c]) => `<span><i style="width:8px;height:8px;border-radius:2px;background:${c};display:inline-block"></i>${esc(k)} <b class="v num">${int(n)}</b></span>`).join(""));
+        html(R.rl, segs.map(([k, n, c]) => `<span><i style="width:${pt(8)};height:${pt(8)};border-radius:2px;background:${c};display:inline-block"></i>${esc(k)} <b class="v num">${int(n)}</b></span>`).join(""));
       }
     };
   }
@@ -1333,11 +1454,11 @@
 
   /* ---------------- boot: mount on the first line, then every line updates ---------------- */
   document.body.classList.add("p-" + PRESET);
-  let mounted = false;
-  const updaters = [];
-  Kiln.on((s) => {
-    if (mounted) return;
-    mounted = true;
+  const slots = [];   // one per pane: what to call on a line, and which inputs it last saw
+  function mountRoom() {
+    measure();
+    // on a monitor no pane's place or size follows the data: dev/geomcheck.mjs holds them all
+    for (const e of document.querySelectorAll(".room, .wing")) e.toggleAttribute("data-tiles", BIG);
     const want = [mountLimit, mountNeeds, mountWindow, mountActivity];
     if (PRESET !== "focus") {
       want.push(mountSessions, mountAgents, mountTokens);
@@ -1346,18 +1467,20 @@
     }
     // one listener per pane, so a pane that throws cannot stop the others; a pane with an entry
     // in DEPS runs only when one of its inputs changed (README 8a.6b)
-    for (const m of want) {
-      const fn = m(), deps = DEPS.get(m);
-      updaters.push(fn);
-      if (!deps) { Kiln.on(fn); continue; }
-      let seen = null;
-      Kiln.on((s, p) => {
-        const k = deps(s);
-        if (seen && k.every((v, i) => v === seen[i])) return;
-        seen = k;
-        fn(s, p);
-      });
-    }
+    want.forEach((m, i) => {
+      const at = slots[i], slot = at || (slots[i] = {}), deps = DEPS.get(m);
+      slot.fn = m(); slot.seen = null;
+      if (at) return;
+      slot.run = (s, p) => {
+        if (deps) {
+          const k = deps(s);
+          if (slot.seen && k.every((v, i) => v === slot.seen[i])) return;
+          slot.seen = k;
+        }
+        slot.fn(s, p);
+      };
+      Kiln.on(slot.run);
+    });
     // Each pane's contents move into one inner box (.pc in index.html): the glass under it then
     // paints once, and the hot panes' figures repaint in a transparent layer of their own. The
     // nodes move, so every ref the updaters hold stays good.
@@ -1371,5 +1494,19 @@
       GlassSky.layout();
       if (document.fonts) document.fonts.ready.then(() => GlassSky.layout());
     }
+  }
+  let mounted = false;
+  Kiln.on(() => { if (!mounted) { mounted = true; mountRoom(); } });
+  // A page that becomes a monitor's, stops being one, or changes size as one gets its room anew,
+  // for the page as it is now and from the line in hand (sky.js, called first, has the new sky).
+  // On the MacBook a room does not depend on the page's size.
+  Kiln.onSize(() => {
+    if (!mounted || (Kiln.size !== "monitor" && !BIG)) return;
+    leftSplit = 268;
+    $("sessions").parentElement.style.removeProperty("--sh");
+    for (const g of document.querySelectorAll(".glass")) { g.replaceChildren(); g.classList.remove("warm"); }
+    mountRoom();
+    if (Kiln.state) for (const s of slots) s.run(Kiln.state, null);
+    if (window.GlassSky) GlassSky.layout();
   });
 })();

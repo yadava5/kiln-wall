@@ -8,7 +8,10 @@
 (function () {
   "use strict";
   const { rng } = BK;
-  let root, W, H, HZ, DPR, L = {}, P = null, stopLoop = null;
+  // The scene is composed in its own points: W x H of them, page points on the MacBook. On a
+  // monitor (Kiln.size) a page px is worth less, so a point is Z of them (bento.js K), and only
+  // what is put on the page is multiplied by it.
+  let root, W, H, HZ, DPR, BIG = false, Z = 1, L = {}, P = null, stopLoop = null;
   const keys = {};
   const T = 128; // precipitation tile, CSS px
 
@@ -19,10 +22,10 @@
 
   function canvas(w, h, scale) {
     const c = document.createElement("canvas");
-    c.width = Math.round(w * scale); c.height = Math.round(h * scale);
-    c.style.width = w + "px"; c.style.height = h + "px";
+    c.width = Math.round(w * scale * Z); c.height = Math.round(h * scale * Z);
+    c.style.width = w * Z + "px"; c.style.height = h * Z + "px";
     const x = c.getContext("2d");
-    x.scale(scale, scale);
+    x.scale(scale * Z, scale * Z);
     return [c, x];
   }
   function layer(tag) {
@@ -36,28 +39,46 @@
   // per-tick layout read); a new size clears every texture so the next line repaints it.
   // The horizon sits just above the sill (index.html, the card that carries the words), so the
   // trees and the town stand on its top edge and the ground runs on behind it.
+  const horizon = () => {
+    const sill = document.querySelector("#C .sill"), foot = sill ? sill.offsetTop / Z : 0;
+    return foot > H * 0.4 ? (Z === 1 ? foot : Math.round(foot)) + 6 : Math.round(H * 0.823);
+  };
   function measure() {
-    W = Math.round(root.clientWidth) || 472;
-    H = Math.round(root.clientHeight) || 260;
-    const sill = document.querySelector("#C .sill");
-    HZ = sill && sill.offsetTop > H * 0.4 ? sill.offsetTop + 6 : Math.round(H * 0.823);
+    BIG = Kiln.size === "monitor";
+    Z = BIG ? Math.min(innerWidth / 1920, innerHeight / 1080) : 1;
+    boxW = Math.round(root.clientWidth); boxH = Math.round(root.clientHeight);
+    W = Math.round(boxW / Z) || 472;
+    H = Math.round(boxH / Z) || 260;
+    HZ = horizon();
     DPR = Math.min(2, window.devicePixelRatio || 1);
     for (const k in keys) delete keys[k];
     if (L.flashRim) {
-      L.flashRim.style.cssText = `inset:0;width:${W}px;height:${H}px;border-radius:24px;opacity:0;will-change:opacity;box-shadow:inset 0 0 0 1.5px rgba(214,228,255,0.9),inset 0 0 26px rgba(190,210,255,0.45)`;
-      L.flashSky.style.cssText = `left:0;top:0;width:${W}px;height:${HZ}px;opacity:0;will-change:transform,opacity;background:radial-gradient(60% 70% at 50% 18%,rgba(214,226,255,0.85),rgba(160,180,255,0.25) 45%,rgba(160,180,255,0) 75%)`;
+      L.flashRim.style.cssText = `inset:0;width:${W * Z}px;height:${H * Z}px;border-radius:${24 * Z}px;opacity:0;will-change:opacity;box-shadow:inset 0 0 0 1.5px rgba(214,228,255,0.9),inset 0 0 26px rgba(190,210,255,0.45)`;
+      L.flashSky.style.cssText = `left:0;top:0;width:${W * Z}px;height:${HZ * Z}px;opacity:0;will-change:transform,opacity;background:radial-gradient(60% 70% at 50% 18%,rgba(214,226,255,0.85),rgba(160,180,255,0.25) 45%,rgba(160,180,255,0) 75%)`;
     }
   }
-  let last = null;
+  let last = null, boxW = 0, boxH = 0;
+  // the page changed size or scale: every texture is painted again for it, from the reading in hand
+  function refit() {
+    measure();
+    paintDrop();
+    if (last) update.apply(null, last);
+  }
   function init() {
     root = document.getElementById("wx");
     measure();
-    new ResizeObserver(() => {
+    // (the first measure finds the sill still empty, so lower than it will stand: on a monitor,
+    // where more of the town shows, it is measured again when its words are in and set)
+    const seen = new ResizeObserver(() => {
+      if (BIG && horizon() !== HZ) return refit();
       const w = Math.round(root.clientWidth), h = Math.round(root.clientHeight);
-      if (w === W && h === H) return;
-      measure();
-      if (last) update.apply(null, last);
-    }).observe(root);
+      if (w === boxW && h === boxH) return;
+      refit();
+    });
+    seen.observe(root);
+    const sill = document.querySelector("#C .sill");
+    if (sill) seen.observe(sill);
+    Kiln.onSize(refit);
     // back to front: sky, far and near clouds, the lightning in the deck, land, fog,
     // precipitation far and near, the glass with its beads, running drops, the rim flash
     L.sky = layer("canvas");
@@ -96,7 +117,7 @@
   function paintClouds(el, o) {
     const TW = W * 2, TH = o.h, cw = TW + W;
     el.width = cw; el.height = TH;
-    el.style.width = cw + "px"; el.style.height = TH + "px";
+    el.style.width = cw * Z + "px"; el.style.height = TH * Z + "px";
     const src = document.createElement("canvas");
     src.width = TW; src.height = TH;
     const sx = src.getContext("2d"), img = sx.createImageData(TW, TH), D = img.data;
@@ -234,7 +255,7 @@
     // street lamps at night, with their reflections when the road is wet
     if (!day) {
       const rl = rng(9);
-      for (let lx = 30; lx < W; lx += 95 + rl() * 30) {
+      for (let lx = 30; lx < W - (BIG ? 34 : 0); lx += 95 + rl() * 30) {   // (none half behind the sill's end)
         if (p.wet) {
           const g = x.createLinearGradient(0, hz + 10, 0, H);
           g.addColorStop(0, "rgba(255,196,122,0.4)"); g.addColorStop(1, "rgba(255,196,122,0)");
@@ -281,8 +302,8 @@
       el.style.display = on ? "" : "none";
       if (!on) continue;
       const pad = Math.ceil(H * Math.tan((Math.abs(p.slant) * Math.PI) / 180)) + 24;
-      el.style.cssText += `;left:${-T - pad}px;top:${-T - pad}px;width:${W + 2 * T + 2 * pad}px;height:${H + 2 * T + 2 * pad}px;` +
-        `background-image:url(${precipTile(p.precip, near)});background-size:${T}px ${T}px;opacity:${near ? 1 : 0.8}`;
+      el.style.cssText += `;left:${(-T - pad) * Z}px;top:${(-T - pad) * Z}px;width:${(W + 2 * T + 2 * pad) * Z}px;height:${(H + 2 * T + 2 * pad) * Z}px;` +
+        `background-image:url(${precipTile(p.precip, near)});background-size:${T * Z}px ${T * Z}px;opacity:${near ? 1 : 0.8}`;
     }
   }
 
@@ -319,7 +340,7 @@
     x.fillStyle = g; x.fillRect(4, 0, 2, 40);
     bead(x, 5, 40, 3.2);
     for (const d of L.drops) {
-      d.el.width = c.width; d.el.height = c.height; d.el.style.width = "10px"; d.el.style.height = "46px";
+      d.el.width = c.width; d.el.height = c.height; d.el.style.width = 10 * Z + "px"; d.el.style.height = 46 * Z + "px";
       d.el.getContext("2d").drawImage(c, 0, 0);
     }
   }
@@ -337,7 +358,7 @@
       if (w._day == null && w.sunrise && w.sunset && w.sunset > w.sunrise) f = clamp((t - w.sunrise) / (w.sunset - w.sunrise), 0, 1);
       alt = Math.sin(Math.PI * f) * 35;
       // its arc keeps to the band between the figures' foot and the horizon, clear of the type
-      sun = { sx: W * (0.12 + 0.76 * f), sy: HZ - 14 - (alt / 35) * (HZ - 14 - H * 0.44) };
+      sun = { sx: W * (0.12 + 0.76 * f), sy: HZ - 14 - (alt / 35) * (HZ - 14 - H * (BIG ? 0.56 : 0.44)) };
     }
     // the wind: km/h -> px/s; it blows from wind_dir, so a westerly carries the clouds right
     const wk = w && w.wind_kmh != null ? w.wind_kmh : 8, dir = ((w && w.wind_dir) || 250) * Math.PI / 180;
@@ -368,7 +389,7 @@
 
   function paintFog(el, seed, h) {
     const TW = W * 2, cw = TW + W;
-    el.width = cw; el.height = h; el.style.width = cw + "px"; el.style.height = h + "px";
+    el.width = cw; el.height = h; el.style.width = cw * Z + "px"; el.style.height = h * Z + "px";
     const src = document.createElement("canvas");
     src.width = TW; src.height = h;
     // per cells span exactly TW, so the bank wraps without a seam (see paintClouds)
@@ -413,7 +434,7 @@
     const r0 = root.getBoundingClientRect();
     // the glyphs' box: the figure less its card padding (index.html .nb, 3 10 6 10)
     const boxes = FIGS.map((id) => { const e = document.getElementById(id), b = e.getBoundingClientRect();
-      return { e, x0: b.left - r0.left + 10, x1: b.right - r0.left - 10, y0: b.top - r0.top + 3, y1: b.bottom - r0.top - 6 }; });
+      return { e, x0: (b.left - r0.left) / Z + 10, x1: (b.right - r0.left) / Z - 10, y0: (b.top - r0.top) / Z + 3, y1: (b.bottom - r0.top) / Z - 6 }; });
     const Y0 = Math.max(0, Math.floor(Math.min(...boxes.map((b) => b.y0)))), Y1 = Math.min(H, Math.ceil(Math.max(...boxes.map((b) => b.y1))));
     // the first line arrives before its figures are written (bento.js): try again on the next
     if (Y1 <= Y0 || boxes.some((b) => b.x1 - b.x0 < 8)) return false;
@@ -429,8 +450,8 @@
       if (j < 0 || i < 0 || i >= g.w || j >= g.d.length / (4 * g.w)) return null;
       const p = (j * g.w + i) * 4; return [g.d[p], g.d[p + 1], g.d[p + 2], g.d[p + 3] / 255];
     };
-    const sky = grab(L.sky, DPR, 0), land = grab(L.land, DPR, 0);
-    const fogT = (el) => parseFloat(el.style.top) || 0;
+    const sky = grab(L.sky, DPR * Z, 0), land = grab(L.land, DPR * Z, 0);
+    const fogT = (el) => (parseFloat(el.style.top) || 0) / Z;
     const decks = [[grab(L.cloudFar, 1, 0), 0], [grab(L.cloudNear, 1, 0), 0.31], [grab(L.fogA, 1, fogT(L.fogA)), 0.57], [grab(L.fogB, 1, fogT(L.fogB)), 0.83]];
     const TW = W * 2, N = 16, G = [0.618034, 0.414214, 0.302776, 0.236068];
     const info = {};
@@ -495,7 +516,7 @@
       paintLand(p);
       const fog = p.kind === "fog";
       L.fogA.style.display = L.fogB.style.display = fog ? "" : "none";
-      if (fog) { paintFog(L.fogA, 5, 110); paintFog(L.fogB, 9, 90); L.fogA.style.top = HZ - 84 + "px"; L.fogB.style.top = HZ - 150 + "px"; }
+      if (fog) { paintFog(L.fogA, 5, 110); paintFog(L.fogB, 9, 90); L.fogA.style.top = (HZ - 84) * Z + "px"; L.fogB.style.top = (HZ - 150) * Z + "px"; }
     }
     // the figures' ink, from what was just painted (the fog banks' tops are set above)
     if (repaint && ink() !== false) { keys.inkSky = k.sky; keys.inkCloud = k.cloud; keys.inkLand = k.land; }
@@ -547,7 +568,7 @@
     const p = P, TW = W * 2;
     if (!p) return;
     // whole device pixels: a write is a compositing pass, and a sub-pixel step shows nothing
-    const ox = (v) => Math.round((((t * v) % TW + TW) % TW - TW) * 2) / 2;
+    const ox = (v) => Math.round((((t * v) % TW + TW) % TW - TW) * Z * 2) / 2;
     put(L.cloudFar, `translate3d(${ox(p.cloudV * 0.55).toFixed(2)}px,0,0)`);
     put(L.cloudNear, `translate3d(${ox(p.cloudV).toFixed(2)}px,0,0)`);
     if (p.kind === "fog") {
@@ -561,7 +582,7 @@
     const p = P, snow = p.precip === "snow";
     for (const [el, v, i] of [[L.pFar, p.fallV[1], 0], [L.pNear, p.fallV[0], 1]]) {
       const y = (t * v) % T, sway = snow ? Math.sin(t * (i ? 1.1 : 0.8) + i) * (i ? 10 : 6) : 0;
-      el.style.transform = `rotate(${p.slant}deg) translate3d(${sway.toFixed(2)}px,${y.toFixed(2)}px,0)`;
+      el.style.transform = `rotate(${p.slant}deg) translate3d(${(sway * Z).toFixed(2)}px,${(y * Z).toFixed(2)}px,0)`;
     }
     // running drops on the glass: they wait, start slowly, run, and leave
     L.drops.forEach((d, i) => {
@@ -574,7 +595,7 @@
       }
       d.v = Math.min(140, d.v + dt * (p.kind === "drizzle" ? 40 : 90));
       d.y += d.v * dt;
-      d.el.style.transform = `translate3d(${d.x.toFixed(1)}px,${(d.y - 40).toFixed(1)}px,0)`;
+      d.el.style.transform = `translate3d(${(d.x * Z).toFixed(1)}px,${((d.y - 40) * Z).toFixed(1)}px,0)`;
       if (d.y > H + 8) { d.live = false; d.el.style.opacity = 0; d.wait = (p.kind === "drizzle" ? 4 : 1.5) + Math.random() * 6; }
     });
     // lightning inside the deck, with one flash on the tile's edge
@@ -584,7 +605,7 @@
       const a = e < 0 || e > 0.7 ? 0 : e < 0.05 ? e / 0.05 : e < 0.14 ? 1 - (e - 0.05) / 0.09 * 0.8 : e < 0.2 ? 0.2 + (e - 0.14) / 0.06 * 0.6 : 0.8 * (1 - (e - 0.2) / 0.5);
       L.flashSky.style.opacity = a.toFixed(3);
       L.flashRim.style.opacity = (a * 0.8).toFixed(3);
-      if (e < 0 && L.flashSky._x !== flashAt) { L.flashSky._x = flashAt; L.flashSky.style.transform = `translate3d(${((flashAt * 997) % 1 * 0.6 - 0.3) * W}px,0,0)`; }
+      if (e < 0 && L.flashSky._x !== flashAt) { L.flashSky._x = flashAt; L.flashSky.style.transform = `translate3d(${((flashAt * 997) % 1 * 0.6 - 0.3) * W * Z}px,0,0)`; }
     } else if (L.flashSky.style.opacity !== "0") { L.flashSky.style.opacity = 0; L.flashRim.style.opacity = 0; }
   }
 

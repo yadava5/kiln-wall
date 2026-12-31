@@ -115,9 +115,13 @@
   }
 
   // ---------- the engraving's tools ----------
-  // A canvas at the device ratio, w x h in page px
+  // The plate is engraved in points at the MacBook's size. A monitor's is the same plate cut
+  // SCALE times as large: its layers hold that many more pixels and the whole is scaled up to
+  // them (update), so a line is as sharp there as here.
+  let SCALE = 1;
+  // A canvas at the device ratio, w x h in the plate's own points
   function canvas(w, h, cls) {
-    const dpr = Math.min(2, window.devicePixelRatio || 1), cv = document.createElement("canvas");
+    const dpr = Math.min(2, window.devicePixelRatio || 1) * SCALE, cv = document.createElement("canvas");
     if (cls) cv.className = cls;
     cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
     cv.style.width = w + "px"; cv.style.height = h + "px";
@@ -661,13 +665,15 @@
     p.el.remove(); plates.delete(p);
   }
 
-  // update(container, weather, t, edition, {kind, sky, motion, fade_ms, slow, w, h})
+  // update(container, weather, t, edition, {kind, sky, motion, fade_ms, slow, w, h, scale})
   // every tick; repaints only when the key changes. Returns the scene it shows. The
   // caller passes the plate's size, measured once, so a tick never forces a layout.
   function update(box, wx, t, ed, o) {
     motion = o.motion !== false;
-    const w = o.w || Math.round(box.clientWidth), h = o.h || Math.round(box.clientHeight);
-    if (!w || !h) return null;
+    const pw = o.w || Math.round(box.clientWidth), ph = o.h || Math.round(box.clientHeight);
+    if (!pw || !ph) return null;
+    SCALE = o.scale || 1;
+    const w = pw / SCALE, h = ph / SCALE;
     const sc = wx ? scene(wx, t, o) : null;
     // The plate is printed by the light outside, not by the edition (README, Preferences, "No
     // veils on the sky": the sky is the same picture in either appearance). A day sky is the
@@ -682,14 +688,15 @@
     const key = sc
       ? [sc.kind, ed, sc.day, sc.flashes, sc.sunF == null ? "-" : Math.round(sc.sunF * 100), Math.round(sc.precip * 10), Math.round(sc.snow * 10),
         Math.round(sc.slant * 20), Math.round(sc.phase * 30), sc.moonU == null ? "-" : Math.round(sc.moonU * 50), Math.round(sc.cover * 20),
-        Math.round(sc.lit * 20), Math.round(sc.vane * 8), sc.bare, w, h].join("|")
-      : ["none", ed, w, h].join("|");
+        Math.round(sc.lit * 20), Math.round(sc.vane * 8), sc.bare, w, h, SCALE].join("|")
+      : ["none", ed, w, h, SCALE].join("|");
     if (key === curKey) return sc;
     curKey = key;
     const fade = curEd && curEd !== ed && !window.Kiln.reduced;
     curEd = ed;
     const el = document.createElement("div");
     el.className = "plate";
+    if (SCALE !== 1) el.style.cssText = `width:${w}px;height:${h}px;right:auto;bottom:auto;transform:scale(${SCALE});transform-origin:0 0`;
     const plate = { el, anims: [], cloud: null };
     if (sc) {
       const g = geo(w, h, sc);
@@ -738,7 +745,7 @@
     return sc;
   }
   function paintEmpty(cv, w, h, ed) {
-    const P = PAL[ed], dpr = Math.min(2, window.devicePixelRatio || 1);
+    const P = PAL[ed], dpr = Math.min(2, window.devicePixelRatio || 1) * SCALE;
     cv.width = w * dpr; cv.height = h * dpr; cv.style.width = w + "px"; cv.style.height = h + "px";
     const c = cv.getContext("2d");
     c.setTransform(dpr, 0, 0, dpr, 0, 0);

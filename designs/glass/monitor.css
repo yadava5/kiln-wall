@@ -1,0 +1,134 @@
+/* monitor.css: Glass Control Room on a monitor, 16:10 or wider and at least 1800 px across (the
+   same condition as Kiln.size "monitor"; index.html loads this sheet with it).
+
+   On the MacBook the room is nearly all pane and the sky is a slot between two wings. A 16:9
+   screen is wide enough to stand back in: the wings keep their places and take the whole height,
+   and between them the window is open to the sky from top to bottom, with the town at its foot.
+
+   Measure. The room is 1920 x 1080 units (--u): one px at 1920x1080, 1 1/3 at 2560x1440, 2 at
+   3840x2160. index.html already counts every length in it, so what stands here is only what the
+   monitor composes differently: the grid, the big figures, and rows with room for one more
+   column. A wider page (21:9) widens the window and leaves the wings; a deeper one (16:10) gives
+   the sky above and below.
+   Type. Text of 12 to 14 pt is 16 to 19 px at 2560x1440, chart labels 14, and nothing is under
+   12 px even at 1920x1080. The week's figure, the clock, the temperature and who is waiting are
+   half as large again on top of that.
+   Scale 1 has no half pixels: a hairline is one whole pixel, the grain one speck per pixel, and
+   every pane's place and size a multiple of three units, whole pixels at all three sizes.
+   Top edge. The middle 300 x 70 px stay sky: a display without a notch is where a menu-bar
+   island hangs its pill. The clock stands under it. */
+:root {
+  --u: min(100vw / 1920, 100vh / 1080);
+  --line: 1px;
+  --tooth: 128px;
+  --gap: calc(9 * var(--u));
+}
+.room { left: 0; right: 0; bottom: auto; top: calc((100vh - 1056 * var(--u)) / 2); height: calc(1056 * var(--u));
+  padding: 0 calc(12 * var(--u)) 0 calc(69 * var(--u));
+  grid-template-columns: calc(642 * var(--u)) minmax(0, 1fr) calc(699 * var(--u)); }
+.wing.left { height: auto; grid-template-rows: calc(267 * var(--u)) calc(93 * var(--u)) calc(354 * var(--u)) minmax(0, 1fr); transition: none; }
+.wing.right { grid-template-rows: calc(300 * var(--u)) calc(219 * var(--u)) calc(135 * var(--u)) calc(375 * var(--u)); }
+.p-focus .wing.left { grid-template-rows: calc(267 * var(--u)) calc(93 * var(--u)); }
+.p-week .wing.right { grid-template-rows: calc(300 * var(--u)) calc(363 * var(--u)) calc(375 * var(--u)); }
+/* grid lines, bars and rules take whole pixels; curves keep their smoothing */
+.glass line, .glass rect { shape-rendering: crispEdges; }
+#github rect { shape-rendering: auto; }   /* (rounded cells, already on whole pixels) */
+.g0, .g1, .s-ref { vector-effect: non-scaling-stroke; }
+.r { text-align: right; }
+
+/* ---------- the window: clock, slip, temperature, plate and log, then sky ---------- */
+.window, #activity { justify-self: center; width: min(100%, calc(480 * var(--u))); }
+.clock { top: calc(56 * var(--u)); font-size: calc(156 * var(--u)); }
+.clock span { font-size: calc(34 * var(--u)); }
+.slip { top: calc(204 * var(--u)); height: calc(66 * var(--u)); padding-top: calc(10 * var(--u)); }
+.date { font-size: calc(21 * var(--u)); }
+.period { margin-top: calc(7 * var(--u)); }
+.wx { top: calc(291 * var(--u)); }
+.wx .temp { font-size: calc(102 * var(--u)); }
+.wx .plate { margin-top: calc(14 * var(--u)); padding: calc(13 * var(--u)) calc(16 * var(--u)) calc(14 * var(--u)); }
+.wx .cond { font-size: calc(20 * var(--u)); }
+.wx dl { grid-template-columns: 1.1fr 1.2fr 1fr; gap: calc(10 * var(--u)) calc(10 * var(--u)); }
+.wx dt { font-size: calc(12 * var(--u)); }
+.wx dd { font-size: calc(19 * var(--u)); }
+.wx dd small { font-size: calc(12.5 * var(--u)); }
+.figcard.c { top: calc(48 * var(--u)); height: calc(147 * var(--u)); }
+.figcard.t { top: calc(279 * var(--u)); height: calc(105 * var(--u)); }
+#activity { margin-top: calc(585 * var(--u)); height: calc(291 * var(--u)); }
+.erow { height: var(--rh); }
+
+/* ---------- the week ---------- */
+.limit { grid-template-columns: calc(212 * var(--u)) minmax(0, 1fr); }
+.ring { width: calc(212 * var(--u)); height: calc(212 * var(--u)); }
+#limit .facts { grid-template-columns: 1fr 1fr; gap: calc(7 * var(--u)) calc(12 * var(--u)); }
+#limit .wide { grid-column: 1 / -1; }
+#limit .fact .big { font-size: calc(27 * var(--u)); }
+#limit .fact .big small { font-size: calc(15 * var(--u)); }
+#limit .note { font-size: calc(13 * var(--u)); }
+/* (the ring's own letters are drawn at 212/168 of their size) */
+.ring .axis { font-size: calc(var(--ax) * 0.8); }
+.ringcap { font-size: 10.5px; }
+.ringnum.c { font-size: 50px; }   /* 100: three figures and the sign inside the inner arc */
+
+/* ---------- needs you ---------- */
+.needs { grid-template-columns: calc(60 * var(--u)) 1fr; gap: calc(16 * var(--u)); }
+#needs .icon { width: calc(60 * var(--u)); height: calc(60 * var(--u)); }
+/* (night glass in daylight is cut thicker, index.html; so is this pane, or its amber goes to mud) */
+:root[data-theme="night"][data-light="day"] #needs.warm { background: rgba(92, 54, 18, 0.9); }
+.needs .state { font-size: calc(23 * var(--u)); }
+.needs .sub { font-size: calc(13.5 * var(--u)); }
+
+/* ---------- sessions and agents: fixed rows, whoever is there ---------- */
+.srow, .scol { grid-template-columns: minmax(0, 1fr) calc(84 * var(--u)) calc(56 * var(--u)) calc(104 * var(--u)) calc(78 * var(--u)) calc(22 * var(--u)); }
+.scol span { white-space: nowrap; }
+.srow { height: var(--rh); }
+.srow .cnum { font-size: calc(17 * var(--u)); }
+.srow .cnum small { font-size: calc(12 * var(--u)); }
+.sname { font-size: calc(15 * var(--u)); }
+.smeta .bgk { font-size: max(calc(10.5 * var(--u)), 12px); line-height: 1.2; }
+.proc2 { font: 500 calc(14 * var(--u))/1.1 var(--num); white-space: nowrap; }
+.proc2 small { font: 500 calc(12 * var(--u)) var(--text); color: var(--ink-3); margin-left: calc(2 * var(--u)); }
+.proc2 .k { margin-top: calc(2 * var(--u)); }
+.past { display: none; }
+.gone > :not(:first-child) { display: none; }
+.gone > .past { display: block; grid-column: 2 / -1; font-size: calc(12.5 * var(--u)); color: var(--ink-3); white-space: nowrap; }
+.gone .sname { color: var(--ink-3); font-weight: 500; }
+.arow.c { height: var(--rh); grid-template-columns: calc(128 * var(--u)) minmax(0, 1fr) calc(140 * var(--u)) calc(64 * var(--u)); }
+.arow.c .atype { font-size: calc(13.5 * var(--u)); }
+.arow.c > .k:last-child, .arow.c .k { display: block; }
+.arow.c .k { grid-column: 3; grid-row: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.arow.c .age { grid-column: 4; font-size: calc(15 * var(--u)); }
+.arow.c .age, .arow.c .k { display: block; }
+
+/* ---------- the right wing ---------- */
+.hero { font-size: calc(50 * var(--u)); }
+.hero small { font-size: calc(16 * var(--u)); }
+.tokhero .hero { width: calc(300 * var(--u)); }
+.tokhero .k { font-size: calc(13.5 * var(--u)); color: var(--ink-2); }
+.charts2 { grid-template-columns: 1fr calc(208 * var(--u)); }
+.today .n, .ghstats .n { font-size: calc(23 * var(--u)); }
+.compute { grid-template-columns: minmax(0, 1fr) calc(160 * var(--u)) calc(218 * var(--u)); gap: calc(20 * var(--u)); }
+.cpuhero { font-size: calc(40 * var(--u)); }
+.mid { font-size: calc(25 * var(--u)); }
+.rates { width: calc(132 * var(--u)); }
+.core .cap { width: calc(11 * var(--u)); height: calc(86 * var(--u)); }
+.core b { font-size: max(calc(11 * var(--u)), 12px); height: calc(24 * var(--u)); }
+.core:nth-child(even) b { padding-top: calc(12.5 * var(--u)); }
+.ml, .levels span, .swap { font-size: calc(12 * var(--u)); }
+.tops { position: absolute; left: calc(16 * var(--u)); right: calc(16 * var(--u)); bottom: calc(11 * var(--u)); padding-top: calc(6 * var(--u)); border-top: 1px solid var(--hair);
+  display: grid; grid-template-columns: auto minmax(0, 1fr) calc(62 * var(--u)) auto minmax(0, 1fr) calc(62 * var(--u)); gap: 0 calc(8 * var(--u)); white-space: nowrap; }
+.tops b { color: var(--ink); font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.tops .num { color: var(--ink); text-align: right; }
+.tops .num + span { padding-left: calc(12 * var(--u)); }
+/* the commits' key stands in columns, two lines of three */
+#github .legend { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: calc(3 * var(--u)) calc(14 * var(--u)); }
+#github .legend span { overflow: hidden; text-overflow: ellipsis; }
+#github .hero { font-size: calc(44 * var(--u)); }
+.latest { margin-top: calc(8 * var(--u)); padding-top: calc(8 * var(--u)); }
+.latest > span:last-child { flex: none; width: calc(176 * var(--u)); text-align: right; }
+#io .hd.tight { margin-bottom: calc(3 * var(--u)); }
+/* the process lists share out their pane, five rows or ten */
+.procs { height: calc(100% - 28 * var(--u)); }
+.procs > div, .procs [data-r] { display: flex; flex-direction: column; min-height: 0; }
+.procs [data-r] { flex: 1; }
+.proc { flex: 0 1 calc(56 * var(--u)); height: auto; min-height: 0; font-size: calc(14.5 * var(--u)); }
+.proc span:last-child { font-size: calc(17 * var(--u)); }
