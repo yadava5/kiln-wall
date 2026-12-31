@@ -13,21 +13,23 @@
    Type. Text of 12 to 14 pt is 16 to 19 px at 2560x1440, chart labels 14, and nothing is under
    12 px even at 1920x1080. The week's figure, the clock, the temperature and who is waiting are
    half as large again on top of that.
-   Scale 1 has no half pixels: a hairline is one whole pixel and the grain one speck per pixel.
+   Scale 1 has no half pixels: a hairline is one whole pixel, the grain one speck per pixel, and
+   every pane's place and size a multiple of three units, whole pixels at all three sizes.
    Top edge. The middle 300 x 70 px stay sky: a display without a notch is where a menu-bar
    island hangs its pill. The clock stands under it. */
 :root {
   --u: min(100vw / 1920, 100vh / 1080);
   --line: 1px;
   --tooth: 128px;
+  --gap: calc(9 * var(--u));
 }
 .room { left: 0; right: 0; bottom: auto; top: calc((100vh - 1056 * var(--u)) / 2); height: calc(1056 * var(--u));
-  padding: 0 calc(12 * var(--u)) 0 calc(68 * var(--u));
-  grid-template-columns: calc(642 * var(--u)) minmax(0, 1fr) calc(698 * var(--u)); }
-.wing.left { height: auto; grid-template-rows: calc(268 * var(--u)) calc(94 * var(--u)) calc(352 * var(--u)) minmax(0, 1fr); transition: none; }
-.wing.right { grid-template-rows: calc(300 * var(--u)) calc(220 * var(--u)) calc(134 * var(--u)) calc(372 * var(--u)); }
-.p-focus .wing.left { grid-template-rows: calc(268 * var(--u)) calc(94 * var(--u)); }
-.p-week .wing.right { grid-template-rows: calc(300 * var(--u)) calc(364 * var(--u)) calc(372 * var(--u)); }
+  padding: 0 calc(12 * var(--u)) 0 calc(69 * var(--u));
+  grid-template-columns: calc(642 * var(--u)) minmax(0, 1fr) calc(699 * var(--u)); }
+.wing.left { height: auto; grid-template-rows: calc(267 * var(--u)) calc(93 * var(--u)) calc(354 * var(--u)) minmax(0, 1fr); transition: none; }
+.wing.right { grid-template-rows: calc(300 * var(--u)) calc(219 * var(--u)) calc(135 * var(--u)) calc(375 * var(--u)); }
+.p-focus .wing.left { grid-template-rows: calc(267 * var(--u)) calc(93 * var(--u)); }
+.p-week .wing.right { grid-template-rows: calc(300 * var(--u)) calc(363 * var(--u)) calc(375 * var(--u)); }
 /* grid lines, bars and rules take whole pixels; curves keep their smoothing */
 .glass line, .glass rect { shape-rendering: crispEdges; }
 #github rect { shape-rendering: auto; }   /* (rounded cells, already on whole pixels) */
@@ -41,7 +43,7 @@
 .slip { top: calc(204 * var(--u)); height: calc(66 * var(--u)); padding-top: calc(10 * var(--u)); }
 .date { font-size: calc(21 * var(--u)); }
 .period { margin-top: calc(7 * var(--u)); }
-.wx { top: calc(290 * var(--u)); }
+.wx { top: calc(291 * var(--u)); }
 .wx .temp { font-size: calc(102 * var(--u)); }
 .wx .plate { margin-top: calc(14 * var(--u)); padding: calc(13 * var(--u)) calc(16 * var(--u)) calc(14 * var(--u)); }
 .wx .cond { font-size: calc(20 * var(--u)); }
@@ -49,9 +51,9 @@
 .wx dt { font-size: calc(12 * var(--u)); }
 .wx dd { font-size: calc(19 * var(--u)); }
 .wx dd small { font-size: calc(12.5 * var(--u)); }
-.figcard.c { top: calc(48 * var(--u)); height: calc(146 * var(--u)); }
-.figcard.t { top: calc(280 * var(--u)); height: calc(104 * var(--u)); }
-#activity { margin-top: calc(583 * var(--u)); height: calc(290 * var(--u)); }
+.figcard.c { top: calc(48 * var(--u)); height: calc(147 * var(--u)); }
+.figcard.t { top: calc(279 * var(--u)); height: calc(105 * var(--u)); }
+#activity { margin-top: calc(585 * var(--u)); height: calc(291 * var(--u)); }
 .erow { height: var(--rh); }
 
 /* ---------- the week ---------- */

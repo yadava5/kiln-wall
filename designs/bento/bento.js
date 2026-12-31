@@ -88,6 +88,8 @@
     return w.length === 1 ? `${bg.length} in the background, ${w[0].replace(/^\d+ /, "")}`
       : `${bg.length} in the background: ${w.join(", ")}`;
   }
+  // finer steps than niceStep, so a chart's top stays near its peak
+  const fineStep = (v) => { const p10 = Math.pow(10, Math.floor(Math.log10(v))); return [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].map((k) => k * p10).find((s) => s >= v); };
   const shortClock = (t) => Kiln.fmt.clock(t).replace(":00", "");
   const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : "");
   const sum = (a) => a.reduce((x, y) => x + (y || 0), 0);
@@ -292,8 +294,13 @@
     // Hidden by visibility, so the other two facts keep their columns.
     const five = L.five_hour || {}, fv = $("wk-five"), fk = $("wk-five-k");
     const live5 = five.pct != null && !five.stale;
-    css($("wk-five-f"), "visibility", live5 ? "" : "hidden");
-    if (live5) {
+    // (on a monitor the place holds how much of the week is gone, to read the hero against)
+    css($("wk-five-f"), "visibility", live5 || BIG ? "" : "hidden");
+    txt($("wk-five-f").firstElementChild, live5 || !BIG ? "Five-hour window" : "Week gone");
+    if (!live5 && BIG) {
+      htm(fv, `${Math.floor((el_s / WEEK) * 100)}<small>%</small>`);
+      txt(fk, `${fmt.dur(el_s)} in`);
+    } else if (live5) {
       htm(fv, `${Math.round(five.pct)}<small>%</small>`);
       txt(fk, five.resets_at ? "resets in " + fmt.dur(five.resets_at - t) : "");
     } else { htm(fv, ""); txt(fk, ""); }
@@ -492,7 +499,7 @@
   let SS_COLS, SS_ROW, SS_SLOTS, SS_EV, SPW, SPH;
   function sizeSessions() {
     SS_COLS = BIG ? `minmax(0, 1fr) ${u(84)} ${u(146)} ${u(22)}` : "1fr 74px 118px 18px";
-    [SS_ROW, SS_SLOTS, SS_EV, SPW, SPH] = BIG ? [px(52), 8, px(26), 84, 26] : [49, 4, 24, 64, 22];
+    [SS_ROW, SS_SLOTS, SS_EV, SPW, SPH] = BIG ? [px(52), 8, px(25), 84, 26] : [49, 4, 24, 64, 22];
     document.querySelector("#D .ss-cols").style.gridTemplateColumns = SS_COLS;
     $("ss-rows").style.height = SS_ROW * SS_SLOTS + "px";
   }
@@ -643,24 +650,26 @@
   // =====================================================================================
   const makeTokens = () => {
     const W = BIG ? 363 : 472, H = BIG ? 182 : 140, g = sheet("tk-svg", W, H), PB = 22, SPAN = 3540;
+    // the text inset is the tile's; on a monitor the newest minute stands clear of the tile's edge
+    const inL = BIG ? 21 : 18, inR = BIG ? 21 : 14, XR = BIG ? W - 14 : W;
     const gridL = [0, 1, 2].map(() => svg("line", { x1: 0, x2: W, class: "ln-grid" }, g));
     const area = svg("path", { fill: "url(#g-flow-fill)" }, g);
     const line = svg("path", { fill: "none", stroke: "url(#g-flow)", "stroke-width": 2.4, "stroke-linejoin": "round" }, g);
     // labels are drawn after the trace and carry a halo (index.html .halo): the trace runs under them
-    const grid = gridL.map((l) => ({ l, t: svg("text", { x: W - 14, "text-anchor": "end", class: "axis halo" }, g) }));
+    const grid = gridL.map((l) => ({ l, t: svg("text", { x: W - inR, "text-anchor": "end", class: "axis halo" }, g) }));
     svg("line", { x1: 0, x2: W, y1: H - PB, y2: H - PB, class: "ln-grid0" }, g);
     const avg = svg("line", { x1: 0, x2: W, class: "ln-ref" }, g);
     // a plate in the tile's tone behind the average's label, shown only when no slot is clear
     const avgC = svg("rect", { width: 92, height: 15, rx: 4, opacity: 0, style: "fill:var(--tile)" }, g);
-    const avgT = svg("text", { x: 18, class: "axis hi halo" }, g);
+    const avgT = svg("text", { x: inL, class: "axis hi halo" }, g);
     const pk = svg("circle", { r: 3.5, style: "fill:var(--head)" }, g);
     const pkT = svg("text", { class: "axis hi halo" }, g);
     const fill = svg("path", { style: "stroke:var(--flow-1)", "stroke-dasharray": "2 3", "stroke-width": 1.4, fill: "none" }, g);
     const fillC = svg("circle", { r: 3, fill: "none", style: "stroke:var(--flow-1)", "stroke-width": 1.4 }, g);
     const head = svg("circle", { r: 4, style: "fill:var(--head)" }, g);
-    const xl = [svg("text", { x: 18, y: H - 7, class: "axis" }, g), svg("text", { x: W / 2, y: H - 7, "text-anchor": "middle", class: "axis" }, g),
-      svg("text", { x: W - 14, y: H - 7, "text-anchor": "end", class: "axis" }, g)];
-    return { W, H, PB, SPAN, grid, area, line, avg, avgC, avgT, pk, pkT, fill, fillC, head, xl, key: null, drawnT: 0,
+    const xl = [svg("text", { x: inL, y: H - 7, class: "axis" }, g), svg("text", { x: W / 2, y: H - 7, "text-anchor": "middle", class: "axis" }, g),
+      svg("text", { x: W - inR, y: H - 7, "text-anchor": "end", class: "axis" }, g)];
+    return { W, H, PB, SPAN, inL, inR, XR, grid, area, line, avg, avgC, avgT, pk, pkT, fill, fillC, head, xl, key: null, drawnT: 0,
       // two figures ("6.4", "71") so the hero fills its slot and sits on the title's edge;
       // the peak label keeps the third figure
       last: unum($("tk-last"), $("tk-last-u"), (v) => (v < 50 ? ["0", ""] : v < 9950 ? [(v / 1000).toFixed(1), "k"]
@@ -681,12 +690,12 @@
     const k = sig(ser);
     if (k === tk.key && Math.abs(t - tk.drawnT) * (tk.W / tk.SPAN) < 0.5) return;
     tk.key = k; tk.drawnT = t;
-    const { W, H, PB, SPAN } = tk;
+    const { W, H, PB, SPAN, inL, inR, XR } = tk;
     let pi = 0;
     full.forEach((v, i) => { if (v > full[pi]) pi = i; });
     const peak = full[pi], mean = sum(full) / full.length;
-    const step = niceStep(Math.max(peak, filling, 1) / 3), max = step * 3.5;
-    const x = (time) => W * (1 - (t - time) / SPAN), y = (v) => H - PB - (Math.min(v, max) / max) * (H - PB - 6);
+    const step = (BIG ? fineStep : niceStep)(Math.max(peak, filling, 1) / 3), max = step * (BIG ? 3.35 : 3.5);
+    const x = (time) => XR * (1 - (t - time) / SPAN), y = (v) => H - PB - (Math.min(v, max) / max) * (H - PB - 6);
     // a full minute is plotted where it ended; the minute still filling sits at now
     const pts = full.map((v, i) => [x(mNow - (full.length - 1 - i) * 60), y(v)]);
     const d = smoothPath(pts), [lx, ly] = pts[pts.length - 1];
@@ -705,7 +714,7 @@
     const pl = `peak ${fmt.compact(peak)} at ${fmt.hm(mNow - (full.length - 1 - pi) * 60 - 60)}`;
     txt(tk.pkT, pl);
     // a peak at the chart's left edge keeps its label on the tile's text inset (18), not at the edge
-    const pkX = right ? Math.max(px + 8, 18) : px - 8;
+    const pkX = right ? Math.max(px + 8, inL) : px - 8;
     attr(tk.pkT, "x", pkX); attr(tk.pkT, "y", py + 4); attr(tk.pkT, "text-anchor", right ? "start" : "end");
     // Keep labels off the data. The average's label (placeAvg) tries fixed slots from the
     // tile's text inset (18) rightwards in quarter-label steps, short of the grid labels' column,
@@ -713,7 +722,7 @@
     // Start-anchored and sized for "average 88.8k" (AVW), so its digits never drag the word.
     const pw = wide(pl.length, 6), pkL = right ? pkX : pkX - pw, pkR = pkL + pw;
     const AVW = wide(84, 1), AVS = [];
-    for (let ax = 18; ax + AVW < W - 50; ax += AVW / 4) AVS.push([ax, 0], [ax, 1]);
+    for (let ax = inL; ax + AVW < W - 50; ax += AVW / 4) AVS.push([ax, 0], [ax, 1]);
     // the collision box is this label's own width (5.8 px a character on the 11 px axis face)
     const avw = wide(`average ${fmt.compact(mean)}`.length, 5.8);
     const cost = ([ax, below]) => {
@@ -731,15 +740,15 @@
     tk.grid.forEach((gl, i) => {
       const gy = y(step * (i + 1)) - 5;
       const hit = (Math.abs(gy - (py + 4)) < 12 && pkR > W - 44) || (px > W - 50 && Math.abs(gy - 4 - py) < 16)
-        || traceNear(pts, W - 46, W - 12, gy - 11, gy + 3);
+        || traceNear(pts, W - inR - 32, W - inR + 2, gy - 11, gy + 3);
       css(gl.t, "opacity", hit ? "0" : "1");
     });
     const fx = x(t), fy = y(filling);
     attr(tk.fill, "d", `M${lx.toFixed(1)},${ly.toFixed(1)}L${fx.toFixed(1)},${fy.toFixed(1)}`);
     attr(tk.fillC, "cx", fx.toFixed(1)); attr(tk.fillC, "cy", fy.toFixed(1));
     attr(tk.head, "cx", lx.toFixed(1)); attr(tk.head, "cy", ly.toFixed(1));
-    txt(tk.xl[0], fmt.hm(t - SPAN * (1 - 18 / W)));
-    txt(tk.xl[1], fmt.hm(t - SPAN / 2));
+    txt(tk.xl[0], fmt.hm(t - SPAN * (1 - inL / XR)));
+    txt(tk.xl[1], fmt.hm(t - SPAN * (1 - W / 2 / XR)));
   }
 
   // =====================================================================================
@@ -1130,8 +1139,7 @@
     txt($("fn-avg"), prev.length ? `${prev.length}-day avg ${fmt.compact(sum(prev.map((d) => d.out)) / prev.length)}` : "");
     const { W, H, pl } = fn, bw = (W - pl) / n;
     // finer steps than niceStep: a 21M peak gets a 30M axis (70% of the height), not 40M
-    const half = Math.max(1, ...days.map((d) => d.out)) / 2, p10 = Math.pow(10, Math.floor(Math.log10(half)));
-    const step = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].map((k) => k * p10).find((v) => v >= half), max = step * 2;
+    const step = fineStep(Math.max(1, ...days.map((d) => d.out)) / 2), max = step * 2;
     const y = (v) => 10 + (1 - v / max) * (H - 10);
     if (fn.max !== max) {
       fn.grid.forEach((gl, i) => { const v = step * i, gy = y(v); attr(gl.l, "y1", gy); attr(gl.l, "y2", gy); attr(gl.t, "y", gy + 4); txt(gl.t, v ? fmt.compact(v) : "0"); });

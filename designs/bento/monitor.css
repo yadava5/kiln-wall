@@ -98,8 +98,18 @@
 .ss-ev > .ev { height: calc(26 * var(--u)); font-size: calc(13.5 * var(--u)); }
 .ss-ev .ev .ring { box-shadow: inset 0 0 0 2px var(--st); }
 
-/* the machine */
-.core { width: calc(10 * var(--u)); height: calc(54 * var(--u)); }
+/* the calendar's line of words is one line high at any count */
+#H .h3 { font-size: calc(60 * var(--u)); }
+#H .sub { font-size: calc(13 * var(--u)); white-space: nowrap; }
+#gh-legend { font-size: calc(12 * var(--u)); gap: calc(9 * var(--u)) !important; }
+#I .h4 { font-size: calc(64 * var(--u)); }
+#P .h4 { font-size: calc(50 * var(--u)); }
+#P .k { font-size: max(calc(12 * var(--u)), 12px); white-space: nowrap; }
+
+/* the machine: title at the head, readings at the foot, the figure between */
+.tile.sm { display: flex; flex-direction: column; justify-content: space-between; }
+.tile.sm > * { margin-top: 0 !important; }
+.core { width: calc(10 * var(--u)); height: calc(58 * var(--u)); }
 #W .spk { width: calc(132 * var(--u)) !important; height: calc(48 * var(--u)) !important; }
 #G .spk { width: calc(189 * var(--u)) !important; height: calc(78 * var(--u)) !important; }
 #Z .row svg { width: calc(108 * var(--u)); height: calc(43 * var(--u)); }
