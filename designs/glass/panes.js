@@ -266,7 +266,7 @@
   /* ================= left wing ================= */
 
   /* ---- weekly limit: the ring is the week itself ---- */
-  const WK = { w: 370, h: 124 };   // the week's curve on a monitor
+  const WK = { w: 378, h: 120 };   // the week's curve on a monitor
   function mountLimit() {
     const root = $("limit");
     root.innerHTML = `<div class="hd"><h2>Weekly limit</h2><span class="aside k" data-r="fivebox" style="display:none;gap:6px;align-items:center"><span class="dot" style="background:var(--mute);width:6px;height:6px"></span><span data-r="five"></span></span></div>
@@ -504,7 +504,7 @@
         <div class="cnum num r">${slot("o", "ov")}<small class="u1" data-r="ou"></small></div>
         <svg ${dim(SPW, SPH)}><path data-r="fa" stroke="none" fill-opacity="0.22"/><path data-r="ln" fill="none" stroke-width="1.5" stroke-linecap="round"/></svg>
         <div class="proc2 num r"><div>${slot("pc", "ov")}<small>%</small></div><div class="k">${slot("pm", "pmv")}<small class="u2" data-r="pmu"></small></div></div>
-        <div class="cnum num r" data-r="ag"></div><i hidden data-r="sag"></i><i hidden data-r="up"></i></div>` : `<div class="srow">
+        <div class="cnum num r" data-r="ag"></div><i hidden data-r="sag"></i><i hidden data-r="up"></i><div class="past r" data-r="past"></div></div>` : `<div class="srow">
         <div style="min-width:0"><div class="sname" data-r="name"></div><div class="smeta"><span class="bgk" data-r="bgk">bg</span><span class="dot" data-r="dot"></span><span data-r="st"></span><span data-r="model"></span><span data-r="for"></span></div></div>
         <div><div class="cnum num">${slot("ctx", "ctxv")}<small data-r="ctxp"></small></div><div class="bar"><i data-r="bar"></i></div></div>
         <div class="rate"><div class="cnum num">${slot("o", "ov")}<small class="u1" data-r="ou"></small></div><svg width="88" height="24" viewBox="0 0 88 24"><path data-r="fa" stroke="none" fill-opacity="0.22"/><path data-r="ln" fill="none" stroke-width="1.5" stroke-linecap="round"/></svg></div>
@@ -535,6 +535,8 @@
       if (x.gone) {
         txt(r.name, hide(x.name, "Session")); css(r.bgk, "display", "none"); css(r.dot, "background", "var(--mute)"); css(r.dot, "boxShadow", "none");
         txt(r.st, `Not open; ${says(x.last)[1].replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())}, ${hm(x.last.t)}`); css(r.st, "color", ""); txt(r.model, ""); txt(r.for, "");
+        const m = x.log, w = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
+        txt(r.past, [m.turns && w(m.turns, "turn"), m.agents && w(m.agents, "agent"), m.asks && w(m.asks, "ask")].filter(Boolean).join(", ") + (m.turns + m.agents + m.asks ? ` since ${hm(m.t0)}` : ""));
         return;
       }
       txt(r.name, hide(x.name, "Session"));
@@ -593,10 +595,18 @@
       }
       if (BIG) {
         const seen = new Set(all.map((x) => x.sid)), ev = (s.claude && s.claude.events) || [];
-        for (let i = ev.length - 1; i >= 0 && keep.length < ROOMS; i--) {
-          if (seen.has(ev[i].sid)) continue;
-          seen.add(ev[i].sid);
-          keep.push({ gone: true, sid: "gone" + ev[i].sid, name: ev[i].name || "Claude", last: ev[i] });
+        const past = new Map();
+        for (let i = ev.length - 1; i >= 0; i--) {
+          const e = ev[i];
+          if (seen.has(e.sid)) continue;
+          let m = past.get(e.sid);
+          if (!m) {
+            if (keep.length >= ROOMS) continue;
+            past.set(e.sid, m = { turns: 0, agents: 0, asks: 0, t0: e.t });
+            keep.push({ gone: true, sid: "gone" + e.sid, name: e.name || "Claude", last: e, log: m });
+          }
+          if (e.kind === "done") m.turns += e.n || 1; else if (e.kind === "agent_start") m.agents++; else if (e.kind === "ask") m.asks++;
+          m.t0 = e.t;
         }
         keyed(R.rows, keep, (x) => x.sid, make, update, px(46), ROOMS);
         return;
@@ -1050,7 +1060,7 @@
         const vals = days.map((d, i) => (i === days.length - 1 && outToday != null ? Math.max(outToday, d.out) : d.out));
         const prev = vals.slice(0, -1);
         const pIdx = prev.indexOf(Math.max(...prev));
-        const bs = scale(Math.max(...vals) * 1.05, 2);
+        const bs = scale(Math.max(...vals) * 1.05, BIG ? 4 : 2);
         const bk = days.map((d) => d.date + d.out).join() + "|" + bs.top;
         const bw = (BW - bpl) / days.length;
         if (bk !== barKey) {
@@ -1215,7 +1225,7 @@
     const bp = live(R.bp, null, (v) => String(Math.round(v)));
     const db = { set: (v) => css(R.db, "transform", `scaleX(${v.toFixed(4)})`) };
     const bf = { set: (v) => attr(R.bf, "width", ((63 * Math.max(2, Math.min(100, v))) / 100).toFixed(2)) };
-    const NW = BIG ? 214 : 150, NH = BIG ? 58 : 52, mid = NH / 2;
+    const NW = BIG ? 218 : 150, NH = BIG ? 72 : 52, mid = NH / 2;
     const sc = scroller(R.chart, NW + 34, NH, { l: 0, r: 34, t: 0, b: 0 }, 45);
     sc.R.strip.innerHTML = `<path data-r="ua" class="f-machine" fill-opacity="0.28"/><path data-r="ul" class="s-machine" fill="none" stroke-width="1.4"/><path data-r="da" class="f-agent" fill-opacity="0.26"/><path data-r="dl" class="s-agent" fill="none" stroke-width="1.4"/>`;
     const S = refs(sc.R.strip);

@@ -28,11 +28,15 @@
   // height, so there one of them is one page point. A page of another size shows the same scene
   // Z times as large and as much wider as it is wider in shape: more town, more sky, no edge.
   // Everything below is in scene points; only what is put on the page is multiplied by Z.
-  const H = 982, HORIZON = 868, TOWN_TOP = 560;
+  // On the MacBook a pane reaches over the town to the foot of the page. On a monitor the window
+  // is open there, so the town stands lower: its roofs are the view, not the ground before them.
+  const H = 982;
+  let HORIZON = 868, TOWN_TOP = 560;
   let W = 1512, Z = 1, DPR = 2, DX = 2;                    // DX: device pixels to a scene point
   function dims() {
     const w = innerWidth || 1512, h = innerHeight || 982;
     Z = h / H; W = w / Z;
+    HORIZON = BIG() ? 946 : 868; TOWN_TOP = HORIZON - 308;
     DPR = Math.min(2, window.devicePixelRatio || 1); DX = DPR * Z;
     TILE = Math.round((504 * W) / 1512); TW = W; SCALE = W / TILE;
   }
@@ -349,7 +353,7 @@
   }
 
   function paintSky(sc) {
-    const st = skyStops(sc), pos = [0, 45, 72, 86, 90];
+    const st = skyStops(sc), pos = [0, 45, 72, 86, 90].map((v) => (v * HORIZON) / 868);
     L.sky.style.background = `linear-gradient(180deg, ${st.map((c, i) => rgba(c) + " " + pos[i] + "%").join(", ")})`;
     // the frosted copy: 1/8 scale, so it is already as soft as a 16 px blur once scaled back up
     const f = L.fbase.getContext("2d"), fw = L.fbase.width, fh = L.fbase.height;
