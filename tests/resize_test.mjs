@@ -6,8 +6,9 @@
 // A display comes or goes, or takes another resolution, and the wallpaper's page changes size,
 // shape and scale under a running design. It has to lay itself out anew at once, with nothing
 // left from before. Each design with a second layout (Kiln.size) is fed the synthetic fixture at
-// one size (one line of it) and resized; a fresh page of the new size is fed the same lines; the two pictures have
-// to be the same, pixel for pixel, with time frozen (designs/_shared/dev/frozen.mjs).
+// one size (one line of it) and resized; a fresh page of the new size is fed the same line; the
+// two pictures have to be the same, pixel for pixel, with time frozen
+// (designs/_shared/dev/frozen.mjs).
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -16,7 +17,7 @@ import { freeze, open, settle } from "../designs/_shared/dev/frozen.mjs";
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const { chromium } = await import(process.env.PLAYWRIGHT_CORE || "playwright-core");
 const opt = (n, d) => { const i = process.argv.indexOf(n); return i < 0 ? d : process.argv[i + 1]; };
-const only = opt("--only", "ledger").split(","), OUT = opt("--out", "");
+const only = opt("--only", "ledger,glass").split(","), OUT = opt("--out", "");
 if (OUT) mkdirSync(OUT, { recursive: true });
 const WALKS = [["1512x982@2", "2560x1440@1"], ["2560x1440@1", "1512x982@2"], ["2560x1440@1", "1920x1080@1"], ["1920x1080@1", "2560x1440@1"], ["1728x1117@2", "3840x2160@1"]];
 // one line: what a page draws from a run of them (a hysteresis, a curve's last second) differs with
@@ -36,11 +37,14 @@ let failed = 0;
 const check = (name, ok, detail) => { console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : ": " + detail}`); failed += ok ? 0 : 1; };
 for (const design of only) for (const look of ["light", "dark"]) for (const [from, to] of WALKS) {
   const run = async (first, then) => {
-    const ctx = await browser.newContext({ viewport: null });
+    // (still clouds: how far a drift has got is no part of the question)
+    const ctx = await browser.newContext({ viewport: null, reducedMotion: "reduce" });
     await freeze(ctx);
     // the size has to stand before the page loads
     const page = await open(ctx, ROOT, design, `appearance=${look}`, lines, (p) => resize(p, first));
-    if (then) { await resize(page, then); await settle(page); }
+    // (the fresh page waits as long, or its clouds would not have drifted as far)
+    if (then) await resize(page, then);
+    await settle(page);
     const size = await page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio, Kiln.size].join(" ")), png = await shot(page);
     await ctx.close();
     return { png, size, errs: page.errs };

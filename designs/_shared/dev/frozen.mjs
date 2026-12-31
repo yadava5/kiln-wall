@@ -20,6 +20,13 @@ export async function open(ctx, root, design, query, lines, before) {
   // paused before the page loads, so not even its own first timers see real time pass
   await page.clock.install({ time: lines[0].t * 1000 });
   await page.clock.pauseAt(lines[0].t * 1000 + 1000);
+  // The stopped clock's performance.now still begins a few real milliseconds off from run to run
+  // (the snow's sway reads it); count it from the page's load instead.
+  await page.addInitScript(() => {
+    const t0 = Date.now() - 1000, raf = window.requestAnimationFrame.bind(window), now = () => Date.now() - t0;
+    performance.now = now;
+    window.requestAnimationFrame = (fn) => raf(() => fn(now()));
+  });
   await page.goto(`file://${join(resolve(root), "designs", design, "index.html")}?${query}`);
   await page.waitForFunction(() => window.kiln && window.kiln.update);
   const last = lines[lines.length - 1].t;
@@ -30,7 +37,12 @@ export async function open(ctx, root, design, query, lines, before) {
   await settle(page);
   return page;
 }
+// (a picture that a page draws for itself, encodes and decodes comes in real time, however still
+// the page's own clock stands: the skies swap such stills in, and may ask for the next one then)
 export async function settle(page) {
   await page.evaluate(() => document.fonts.ready.then(() => 0));
-  await page.clock.runFor(2000);
+  for (let i = 0; i < 4; i++) {
+    await page.clock.runFor(500);
+    await new Promise((r) => setTimeout(r, 150));
+  }
 }

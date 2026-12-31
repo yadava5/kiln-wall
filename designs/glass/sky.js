@@ -24,8 +24,22 @@
 // Dev: ?weather=clear|partly|cloudy|fog|drizzle|rain|snow|storm, ?day=1|0, ?alt=-1..1 (sun).
 (function () {
   "use strict";
-  const W = 1512, H = 982, HORIZON = 868, TOWN_TOP = 560;
-  const DPR = Math.min(2, window.devicePixelRatio || 1);
+  // The scene is composed in its own points, 982 deep whatever the page: that is the MacBook's
+  // height, so there one of them is one page point. A page of another size shows the same scene
+  // Z times as large and as much wider as it is wider in shape: more town, more sky, no edge.
+  // Everything below is in scene points; only what is put on the page is multiplied by Z.
+  // On the MacBook a pane reaches over the town to the foot of the page. On a monitor the window
+  // is open there, so the town stands lower: its roofs are the view, not the ground before them.
+  const H = 982;
+  let HORIZON = 868, TOWN_TOP = 560;
+  let W = 1512, Z = 1, DPR = 2, DX = 2;                    // DX: device pixels to a scene point
+  function dims() {
+    const w = innerWidth || 1512, h = innerHeight || 982;
+    Z = h / H; W = w / Z;
+    HORIZON = BIG() ? 957 : 868; TOWN_TOP = HORIZON - 308;
+    DPR = Math.min(2, window.devicePixelRatio || 1); DX = DPR * Z;
+    TILE = Math.round((504 * W) / 1512); TW = W; SCALE = W / TILE;
+  }
   const Q = new URLSearchParams(location.search);
   // development: ?bare takes the window column's type and panes away, for a diff of the sky
   if (Q.has("bare")) document.documentElement.classList.add("bare");
@@ -36,6 +50,7 @@
   // glass; "auto" leaves the sun (and config.js) in charge; a dev ?theme= wins. It is the glass
   // only. The sky, sun, stars, town and weather are always the real ones (README, Preferences:
   // "Weather and sky are never fabricated"); only the dev ?day= / ?alt= move the sun.
+  const BIG = () => Kiln.size === "monitor";
   const forced = () => (Q.has("theme") ? null
     : Kiln.appearance === "light" ? "day" : Kiln.appearance === "dark" ? "night" : null);
 
@@ -60,7 +75,7 @@
   // Keep on-screen bitmaps over 257 x 256 px in area: WebKit accelerates those and composites the
   // bitmap itself; a smaller one is painted into a layer at css size x 2.
   function cvs(parent, bw, bh, cw, ch, x, y, cls) {
-    const c = el("canvas", "layer " + (cls || ""), parent, { width: cw + "px", height: ch + "px", left: x + "px", top: y + "px" });
+    const c = el("canvas", "layer " + (cls || ""), parent, { width: cw * Z + "px", height: ch * Z + "px", left: x * Z + "px", top: y * Z + "px" });
     c.width = Math.max(1, Math.round(bw));
     c.height = Math.max(1, Math.round(bh));
     return c;
@@ -161,7 +176,10 @@
   }
 
   /* ---------------- layers ---------------- */
-  const TILE = 504, SCALE = 3, TW = TILE * SCALE;          // cloud tile: 504 px bitmap, 1512 css
+  // cloud tile: as wide as the page, so the two side by side always cover it; 504 px of bitmap
+  // over the MacBook's 1512, the same grain and the same size of cloud elsewhere (dims)
+  let TILE = 504, SCALE = 3, TW = 1512;
+  const cellsOf = (n) => Math.round((n * W) / 1512);
   const DECKS = [                                          // top, css height, lattice cells, octaves, speed, seed
     { id: "a", top: 0, ch: 660, cells: 5, cy: 2.2, oct: 5, speed: 1, seed: 11 },
     { id: "b", top: 330, ch: 560, cells: 7, cy: 2.6, oct: 4, speed: 1.4, seed: 4 },
@@ -169,6 +187,24 @@
   ];
   const L = {};            // live elements
   let frostEl, built = false;
+  dims();
+  // Another page size, or scale: nothing drawn for the old one is kept. The scene is built again
+  // from the state at hand, with the weather and the light it already had.
+  Kiln.onSize(() => {
+    if (built) {
+      setLoop(0);
+      if (flashAt >= 0) { flashAt = -1; endFlash(); }
+      for (const k in imgGen) imgGen[k]++;                // a picture still decoding is dropped
+      for (const k in shownURL) { URL.revokeObjectURL(shownURL[k]); delete shownURL[k]; }
+      for (const e of [...world.children]) e.remove();
+      beads.length = runs.length = trails.length = 0;
+      alphaCache = {}; keyLight = keyCover = keyFall = sunKey = inkKey = ""; inkAt = "";
+      sunAt.vis = 0; L.fall = null; S = null; seenW = undefined; built = false;
+      INK_BOX[0] = [616, 896, 80, 164, 62]; INK_BOX[1] = [692, 820, 271, 329, 62];
+    }
+    dims();
+    if (Kiln.state) { scene(Kiln.state); layout(); }
+  });
 
   function build() {
     L.sky = el("div", "", world, { position: "absolute", inset: "0" });
@@ -178,20 +214,21 @@
     // layers under the room, and everything over them composited too (README 8a.5).
     L.stars = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     L.stars.setAttribute("class", "layer");
-    L.stars.setAttribute("width", W); L.stars.setAttribute("height", 700);
+    L.stars.setAttribute("width", W * Z); L.stars.setAttribute("height", 700 * Z);
+    if (Z !== 1) L.stars.setAttribute("viewBox", `0 0 ${W} 700`);
     world.appendChild(L.stars);
     // the sun is a soft glow: a 1x texture is as sharp as it ever looks. It moves a pixel a
     // minute, so it is an <img> placed by a 2D transform (painted, not a layer); the canvas is
     // only its source, and the frost's.
     L.sun = off(640, 640);
-    L.sunImg = el("img", "layer", world, { width: "640px", height: "640px", display: "none" });
+    L.sunImg = el("img", "layer", world, { width: 640 * Z + "px", height: 640 * Z + "px", display: "none" });
     L.sunImg.alt = "";
     for (const d of DECKS) { d.el = cvs(world, TILE * 2, d.ch / SCALE, TW * 2, d.ch, 0, d.top, "mover"); d.x = 0; }
     // lightning inside the cloud: soft too, so half size, and shown only while it flashes
     L.bolt = cvs(world, 550, 380, 1100, 760, 0, 0, "mover");
     Object.assign(L.bolt.style, { display: "none", opacity: 0 });
     paintBolt();
-    L.town = el("img", "layer", world, { width: W + "px", height: H - TOWN_TOP + "px", left: "0px", top: TOWN_TOP + "px" });
+    L.town = el("img", "layer", world, { width: W * Z + "px", height: (H - TOWN_TOP) * Z + "px", left: "0px", top: TOWN_TOP * Z + "px" });
     L.town.alt = "";
     L.fog = cvs(world, TILE * 2, 90, TW * 2, 360, 0, 600, "mover");
     L.sheets = [0, 1, 2].map(() => null);
@@ -203,7 +240,7 @@
     // While nothing behind the glass moves (no drift, rain, snow, beads or lightning) the frost is
     // shown as a still <img> of the same drawing: an accelerated canvas is always a composited
     // layer, and the room over it then has to be one too (measured: 103 -> see notes.md).
-    L.frostImg = el("img", "layer", frostEl, { width: W + "px", height: H + "px", left: "0px", top: "0px", display: "none" });
+    L.frostImg = el("img", "layer", frostEl, { width: W * Z + "px", height: H * Z + "px", left: "0px", top: "0px", display: "none" });
     L.frostImg.alt = "";
     L.fbase = off(W / 8, H / 8);
     for (const d of DECKS) d.fel = off(TILE / 2, d.ch / SCALE / 4);
@@ -316,7 +353,7 @@
   }
 
   function paintSky(sc) {
-    const st = skyStops(sc), pos = [0, 45, 72, 86, 90];
+    const st = skyStops(sc), pos = [0, 45, 72, 86, 90].map((v) => (v * HORIZON) / 868);
     L.sky.style.background = `linear-gradient(180deg, ${st.map((c, i) => rgba(c) + " " + pos[i] + "%").join(", ")})`;
     // the frosted copy: 1/8 scale, so it is already as soft as a 16 px blur once scaled back up
     const f = L.fbase.getContext("2d"), fw = L.fbase.width, fh = L.fbase.height;
@@ -395,7 +432,7 @@
     if (up) {
       const f = clamp(sc.frac, -0.08, 1.08);
       const x = 120 + f * (W - 240) - 320, y = HORIZON - 30 - Math.sin(Math.PI * clamp(f, 0, 1)) * 640 - 320;
-      put(L.sunImg, "transform", `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`);
+      put(L.sunImg, "transform", `translate(${(x * Z).toFixed(1)}px,${(y * Z).toFixed(1)}px)`);
       if (Math.abs(x - sunAt.x) + Math.abs(y - sunAt.y) > 1) { sunAt.x = x; sunAt.y = y; fr.due = true; }
     }
   }
@@ -405,11 +442,11 @@
     const key = d.id + Math.round(cover * 20);
     if (alphaCache[key]) return alphaCache[key];
     const bw = TILE, bh = Math.round(d.ch / SCALE), a = new Float32Array(bw * bh), n = new Float32Array(bw * bh);
-    const th = 0.74 - cover * 0.6;
+    const th = 0.74 - cover * 0.6, cells = cellsOf(d.cells);
     for (let j = 0; j < bh; j++) {
       const fy = j / bh;
       for (let i = 0; i < bw; i++) {
-        const v = fbm((i / bw) * d.cells, fy * d.cy, d.cells, d.oct, d.seed);
+        const v = fbm((i / bw) * cells, fy * d.cy, cells, d.oct, d.seed);
         n[j * bw + i] = v;
         a[j * bw + i] = sstep(th, th + 0.28, v);
       }
@@ -448,7 +485,7 @@
       ctx.putImageData(img, 0, 0);
       ctx.putImageData(img, bw, 0);                       // two tiles side by side: the drift wraps
       // the rows behind the window's figures, kept for ink(): it reads the clouds' own pixels
-      const r0 = clamp(Math.floor((INK_Y0 - d.top) / SCALE), 0, bh), r1 = clamp(Math.ceil((INK_Y1 - d.top) / SCALE), 0, bh);
+      const r0 = clamp(Math.floor((INK_Y0() - d.top) / SCALE), 0, bh), r1 = clamp(Math.ceil((INK_Y1() - d.top) / SCALE), 0, bh);
       if (r1 > r0) d.band = { r0, r1, bw, px: px.slice(r0 * bw * 4, r1 * bw * 4) };
       const f = d.fel.getContext("2d");
       f.clearRect(0, 0, d.fel.width, d.fel.height);
@@ -464,20 +501,22 @@
   function paintTown(sc) {
     // drawn on a scratch canvas: paintSky takes its frosted copy from it, then publishTown()
     // hands it to the <img> and lets it go
-    L.townC = off(W * DPR, (H - TOWN_TOP) * DPR);
+    L.townC = off(W * DX, (H - TOWN_TOP) * DX);
     const c = L.townC.getContext("2d");
-    c.setTransform(DPR, 0, 0, DPR, 0, -TOWN_TOP * DPR);
+    c.setTransform(DX, 0, 0, DX, 0, -TOWN_TOP * DX);
     c.clearRect(0, TOWN_TOP, W, H - TOWN_TOP);
     const r = rng(7);
+    // on a wider page the town keeps its middle under the window and grows streets at both ends
+    const mid = (W - 1512) / 2;
     const day = sstep(-0.25, 0.2, sc.alt), lamps = 1 - sstep(-0.12, 0.08, sc.alt);
     const low = skyStops(sc)[4];
     // the town's glow on the cloud base and the haze
     if (day < 1) {
-      const g = c.createRadialGradient(760, HORIZON + 40, 0, 760, HORIZON + 40, 1000);
+      const gx = 760 + mid, g = c.createRadialGradient(gx, HORIZON + 40, 0, gx, HORIZON + 40, 1000);
       g.addColorStop(0, `rgba(236,154,90,${(0.75 * (1 - day) * (sc.fog ? 0.6 : 1)).toFixed(2)})`);
       g.addColorStop(1, "rgba(224,145,85,0)");
-      c.save(); c.translate(760, HORIZON + 40); c.scale(1, 0.3); c.translate(-760, -(HORIZON + 40));
-      c.fillStyle = g; c.fillRect(-300, HORIZON + 40 - 1000, 2200, 2000); c.restore();
+      c.save(); c.translate(gx, HORIZON + 40); c.scale(1, 0.3); c.translate(-gx, -(HORIZON + 40));
+      c.fillStyle = g; c.fillRect(-300, HORIZON + 40 - 1000, 2200 + 2 * mid, 2000); c.restore();
     }
     // ridge: farthest, lightest, softest
     const ridge = mix(mix(hex("#3b2b30"), low, 0.25), mix(hex("#7d8794"), low, 0.45), day);
@@ -492,11 +531,17 @@
     const wins = [];
     c.fillStyle = rgba(bld);
     const roofs = [[120, 46, 70], [214, 30, 52], [520, 58, 44], [610, 40, 90], [880, 36, 66], [990, 52, 48], [1210, 44, 80], [1330, 28, 60]];
+    for (const o of roofs) o[0] += mid;
+    // the outer streets: only where the page is wide enough to have them
+    if (mid > 40) for (const [d, hh, w] of [[40, 36, 58], [128, 50, 64], [222, 32, 72], [330, 54, 50], [402, 38, 84]]) {
+      if (d < mid) roofs.push([1512 + mid - 60 + d, hh, w], [mid + 60 - d - w, hh - 4, w]);
+    }
     for (const [x, hh, w] of roofs) {
       c.beginPath(); c.moveTo(x, HORIZON); c.lineTo(x, HORIZON - hh); c.lineTo(x + w / 2, HORIZON - hh - hh * 0.35);
       c.lineTo(x + w, HORIZON - hh); c.lineTo(x + w, HORIZON); c.fill();
       for (let i = 0; i < 3; i++) if (r() > 0.45) wins.push([x + 8 + i * (w / 3.2), HORIZON - hh + 10 + r() * 10, 5, 7, 0.5 + r() * 0.4]);
     }
+    c.save(); c.translate(mid, 0);
     c.fillRect(700, HORIZON - 74, 64, 74); c.fillRect(712, HORIZON - 96, 40, 22);
     c.beginPath(); c.moveTo(716, HORIZON - 96); c.quadraticCurveTo(732, HORIZON - 126, 748, HORIZON - 96); c.fill();
     c.fillRect(731, HORIZON - 132, 2, 14);
@@ -505,9 +550,10 @@
     c.fillRect(380, HORIZON - 62, 6, 62); c.fillRect(406, HORIZON - 62, 6, 62);
     c.beginPath(); c.moveTo(368, HORIZON - 62); c.lineTo(424, HORIZON - 62); c.lineTo(424, HORIZON - 88);
     c.quadraticCurveTo(396, HORIZON - 104, 368, HORIZON - 88); c.fill();
+    c.restore();
     if (lamps > 0) {
       c.fillStyle = `rgba(255,216,160,${(0.8 * lamps).toFixed(2)})`;
-      c.beginPath(); c.roundRect ? c.roundRect(722, HORIZON - 70, 20, 14, 7) : c.rect(722, HORIZON - 70, 20, 14); c.fill();
+      c.beginPath(); c.roundRect ? c.roundRect(722 + mid, HORIZON - 70, 20, 14, 7) : c.rect(722 + mid, HORIZON - 70, 20, 14); c.fill();
       for (const [x, y, w, hh, o] of wins) { c.fillStyle = `rgba(255,199,122,${(o * lamps).toFixed(2)})`; c.fillRect(x, y, w, hh); }
     }
     // the tree line: nearest, darkest, sharpest
@@ -547,10 +593,10 @@
     put(L.fog, "display", sc.fog ? "" : "none");
     fogShown = sc.fog;
     if (!sc.fog) return;
-    const ctx = L.fog.getContext("2d"), bw = TILE, bh = L.fog.height, img = ctx.createImageData(bw, bh);
+    const fc = cellsOf(6), ctx = L.fog.getContext("2d"), bw = TILE, bh = L.fog.height, img = ctx.createImageData(bw, bh);
     const col = sc.alt > 0 ? FOG.day : hex("#8d8a92");
     for (let j = 0; j < bh; j++) for (let i = 0; i < bw; i++) {
-      const v = fbm((i / bw) * 6, (j / bh) * 1.4, 6, 4, 61), fy = j / bh, o = (j * bw + i) * 4;
+      const v = fbm((i / bw) * fc, (j / bh) * 1.4, fc, 4, 61), fy = j / bh, o = (j * bw + i) * 4;
       px(img.data, o, col, 255 * sstep(0.3, 0.75, v) * Math.sin(Math.PI * fy) * 0.55);
     }
     ctx.putImageData(img, 0, 0); ctx.putImageData(img, bw, 0);
@@ -594,7 +640,9 @@
         const x0 = r() * cw, y0 = r() * T, a = P.a[li] * (0.6 + r() * 0.4);
         const len = snow ? 0 : P.len[li] * (0.7 + r() * 0.6);
         for (let y = y0 - T; y < ch + T; y += T) {
-          const xx = x0 + ((y - y0) / T) * slant * T;
+          // (on a monitor, wrapped round the sheet: its open window shows the wedge that a slant
+          // leaves bare on the windward side. The sheet's own width is no part of the loop.)
+          const x1 = x0 + ((y - y0) / T) * slant * T, xx = BIG() ? ((x1 % cw) + cw) % cw : x1;
           if (snow) {
             x.globalAlpha = a; const s = P.len[li] * (0.7 + r() * 0.6) * 2;
             x.drawImage(flake, xx - s, y - s, s * 2, s * 2);
@@ -637,24 +685,24 @@
     const night = sc.alt < 0;
     const sizes = [];
     for (let r = 1.25; r <= 6.01; r += 0.25) sizes.push(r);
-    const cell = Math.ceil((6 * 2 + 6) * DPR);
+    const cell = Math.ceil((6 * 2 + 6) * DX);
     const c = document.createElement("canvas"); c.width = cell * sizes.length; c.height = cell;
     const x = c.getContext("2d");
     sizes.forEach((r, i) => {
-      const cx = i * cell + cell / 2, cy = cell / 2, R = r * DPR;
+      const cx = i * cell + cell / 2, cy = cell / 2, R = r * DX;
       const g = x.createLinearGradient(0, cy - R, 0, cy + R);
       g.addColorStop(0, night ? "rgba(255,201,142,0.30)" : "rgba(255,255,255,0.32)");
       g.addColorStop(0.5, night ? "rgba(140,138,160,0.06)" : "rgba(160,176,196,0.08)");
       g.addColorStop(1, night ? "rgba(214,222,239,0.26)" : "rgba(70,86,106,0.22)");
       x.fillStyle = g; x.beginPath(); x.ellipse(cx, cy, R, R * 1.05, 0, 0, 7); x.fill();
-      x.lineWidth = Math.min(1, r * 0.22) * DPR; x.strokeStyle = night ? "rgba(3,5,10,0.4)" : "rgba(30,40,55,0.35)";
+      x.lineWidth = Math.min(1, r * 0.22) * DX; x.strokeStyle = night ? "rgba(3,5,10,0.4)" : "rgba(30,40,55,0.35)";
       x.beginPath(); x.ellipse(cx, cy, R, R * 1.05, 0, Math.PI * 1.11, Math.PI * 1.89); x.stroke();
-      x.lineWidth = Math.min(0.9, r * 0.2) * DPR; x.strokeStyle = "rgba(255,236,210,0.55)";
+      x.lineWidth = Math.min(0.9, r * 0.2) * DX; x.strokeStyle = "rgba(255,236,210,0.55)";
       x.beginPath(); x.ellipse(cx, cy, R * 0.92, R * 0.97, 0, Math.PI * 0.17, Math.PI * 0.83); x.stroke();
       const cg = x.createRadialGradient(cx, cy + R * 0.5, 0, cx, cy + R * 0.5, R * 0.5);
       cg.addColorStop(0, "rgba(255,241,220,0.75)"); cg.addColorStop(1, "rgba(255,241,220,0)");
       x.fillStyle = cg; x.beginPath(); x.ellipse(cx, cy + R * 0.5, R * 0.5, R * 0.22, 0, 0, 7); x.fill();
-      x.fillStyle = "rgba(255,255,255,0.9)"; x.beginPath(); x.arc(cx - R * 0.32, cy - R * 0.4, Math.max(0.45 * DPR, R * 0.17), 0, 7); x.fill();
+      x.fillStyle = "rgba(255,255,255,0.9)"; x.beginPath(); x.arc(cx - R * 0.32, cy - R * 0.4, Math.max(0.45 * DX, R * 0.17), 0, 7); x.fill();
     });
     atlas = { c, cell, sizes };
   }
@@ -766,7 +814,7 @@
   function drawView(v, clip) {
     const x = v.c.getContext("2d"), a = clip || v;
     x.save();
-    x.setTransform(DPR, 0, 0, DPR, -v.x * DPR, -v.y * DPR);
+    x.setTransform(DX, 0, 0, DX, -v.x * DX, -v.y * DX);
     if (clip) { x.beginPath(); x.rect(a.x, a.y, a.w, a.h); x.clip(); }
     x.clearRect(a.x, a.y, a.w, a.h);
     const inV = (b, m) => b.x > a.x - m && b.x < a.x + a.w + m && b.y > a.y - m && b.y < a.y + a.h + m;
@@ -778,16 +826,16 @@
       x.strokeStyle = `rgba(214,224,244,${(0.07 * fade).toFixed(3)})`; x.lineWidth = 3.4; x.stroke();
       x.strokeStyle = `rgba(214,224,244,${(0.12 * fade).toFixed(3)})`; x.lineWidth = 0.8; x.stroke();
     }
-    x.setTransform(1, 0, 0, 1, -v.x * DPR, -v.y * DPR);
+    x.setTransform(1, 0, 0, 1, -v.x * DX, -v.y * DX);
     const draw = (b, ry) => {
       if (!inV(b, 8)) return;
       if (b.r < 1.3) {
         x.fillStyle = `rgba(226,232,246,${(0.12 + (b.r - 0.5) * 0.2).toFixed(2)})`;
-        x.beginPath(); x.arc(b.x * DPR, b.y * DPR, b.r * DPR, 0, 7); x.fill();
+        x.beginPath(); x.arc(b.x * DX, b.y * DX, b.r * DX, 0, 7); x.fill();
         return;
       }
       const i = clamp(Math.round((b.r - 1.25) / 0.25), 0, atlas.sizes.length - 1), cl = atlas.cell;
-      x.drawImage(atlas.c, i * cl, 0, cl, cl, b.x * DPR - cl / 2, b.y * DPR - cl / 2 * (ry || 1), cl, cl * (ry || 1));
+      x.drawImage(atlas.c, i * cl, 0, cl, cl, b.x * DX - cl / 2, b.y * DX - cl / 2 * (ry || 1), cl, cl * (ry || 1));
     };
     for (const b of beads) draw(b);
     for (const u of runs) draw(u, 1.25);
@@ -799,17 +847,19 @@
     const wings = [...document.querySelectorAll(".wing")].map((w) => w.getBoundingClientRect());
     const leftEdge = wings[0] ? wings[0].right : room.left;
     const vis = [...document.querySelectorAll(".wing.right .glass")].filter((g) => g.offsetParent);
-    const rightEdge = vis.length ? Math.min(...vis.map((g) => g.getBoundingClientRect().left)) : W;
+    const rightEdge = vis.length ? Math.min(...vis.map((g) => g.getBoundingClientRect().left)) : W * Z;
+    // whole page points, then in the scene's
+    const pw = Math.round(W * Z), ph = Math.round(H * Z);
     return [
-      { x: Math.floor(leftEdge), y: 0, w: Math.ceil(rightEdge - leftEdge), h: H },
-      { x: 0, y: 0, w: Math.ceil(room.left), h: H },
-      { x: Math.ceil(room.left), y: 0, w: W - Math.ceil(room.left), h: Math.ceil(room.top) },
-    ];
+      { x: Math.floor(leftEdge), y: 0, w: Math.ceil(rightEdge - leftEdge), h: ph },
+      { x: 0, y: 0, w: Math.ceil(room.left), h: ph },
+      { x: Math.ceil(room.left), y: 0, w: pw - Math.ceil(room.left), h: Math.ceil(room.top) },
+    ].map((b) => (Z === 1 ? b : { x: b.x / Z, y: b.y / Z, w: b.w / Z, h: b.h / Z }));
   }
   function layoutBeads() {
     for (const v of L.beadViews) v.c.remove();
     L.beadViews = beadRegions().map((r) => {
-      const c = cvs(world, r.w * DPR, r.h * DPR, r.w, r.h, r.x, r.y);
+      const c = cvs(world, r.w * DX, r.h * DX, r.w, r.h, r.x, r.y);
       world.insertBefore(c, frostEl);
       return Object.assign({ c }, r);
     });
@@ -825,11 +875,12 @@
     if (!built) return;
     // the wings' panes and the window's (the slip, the plate, and a figure's pane while it shows)
     const rects = [...document.querySelectorAll(".glass, .slip, .wx .plate, .figcard")].filter((g) => g.offsetParent)
-      .map((g) => { const b = g.getBoundingClientRect(); return { x: b.left, y: b.top, w: b.width, h: b.height, r: g.matches(".glass") ? 22 : 16 }; });
+      .map((g) => { const b = g.getBoundingClientRect(), pane = g.matches(".glass"); return { x: b.left, y: b.top, w: b.width, h: b.height, pane, r: BIG() ? parseFloat(getComputedStyle(g).borderTopLeftRadius) : pane ? 22 : 16 }; });
     frostEl.style.clipPath = `path('${rects.map((b) => rr(b.x, b.y, b.w, b.h, b.r)).join("")}')`;
-    document.getElementById("edgeflash").innerHTML = rects.filter((b) => b.r === 22).map((b) =>
+    document.getElementById("edgeflash").innerHTML = rects.filter((b) => b.pane).map((b) =>
       `<i style="position:absolute;left:${b.x + 14}px;top:${b.y}px;width:${b.w - 28}px;height:2px;border-radius:1px;background:linear-gradient(90deg,transparent,#eef3ff 50%,transparent);box-shadow:0 0 12px 2px rgba(220,230,255,.7)"></i>`).join("");
     layoutBeads();
+    if (BIG() && S) { const k = inkBoxes(); if (k !== inkAt) { inkAt = k; inkKey = ""; ink(S); } }
   }
 
   /* ---------------- everything that moves ---------------- */
@@ -877,12 +928,12 @@
     if (cloudsShown) for (const d of DECKS) {
       pos[d.id] += vx * d.speed * dt;
       d.x = (((pos[d.id] % TW) + TW) % TW) - TW;
-      put(d.el, "transform", `translate3d(${d.x.toFixed(2)}px,0,0)`);
+      put(d.el, "transform", `translate3d(${(d.x * Z).toFixed(2)}px,0,0)`);
     }
     if (sc.fog) {
       pos.fog += (vx * 0.6 + 3) * dt;
       fogX = (((pos.fog % TW) + TW) % TW) - TW;
-      put(L.fog, "transform", `translate3d(${fogX.toFixed(2)}px,0,0)`);
+      put(L.fog, "transform", `translate3d(${(fogX * Z).toFixed(2)}px,0,0)`);
     }
     fr.due = true;
   }
@@ -896,7 +947,7 @@
     if (F) for (let i = 0; i < 3; i++) {
       F.off[i] = (F.off[i] + F.speed[i] * dt) % T;
       const sway = F.sway[i] ? Math.sin(t * (0.5 + i * 0.17) + i * 2) * F.sway[i] : 0;
-      put(L.sheets[i], "transform", `translate3d(${(F.slant * F.off[i] + sway).toFixed(2)}px,${F.off[i].toFixed(2)}px,0)`);
+      put(L.sheets[i], "transform", `translate3d(${((F.slant * F.off[i] + sway) * Z).toFixed(2)}px,${(F.off[i] * Z).toFixed(2)}px,0)`);
     }
     if (sc.wet || beads.length || runs.length || trails.length) beadStep(sc, t, dt);
     if (sc.storm) lightning(t);
@@ -915,7 +966,7 @@
     if (flashAt < 0 && t >= nextFlash) {
       flashAt = t; nextFlash = t + 4 + Math.random() * 10;
       boltAt.x = -250 + Math.random() * (W - 600); boltAt.y = -120 + Math.random() * 200;
-      put(L.bolt, "transform", `translate3d(${boltAt.x.toFixed(1)}px,${boltAt.y.toFixed(1)}px,0)`);
+      put(L.bolt, "transform", `translate3d(${(boltAt.x * Z).toFixed(1)}px,${(boltAt.y * Z).toFixed(1)}px,0)`);
       put(L.bolt, "display", ""); put(edge, "display", "");
     }
     if (flashAt < 0) return;
@@ -964,8 +1015,21 @@
      .window.cards) and take the panes' ink. Once per scene: a weather or light change, a sun step
      of 4 px, an appearance change. Never per line. Measured against rendered pixels in notes.md
      (No veils). */
-  const INK_Y0 = 78, INK_Y1 = 332;   // the rows of deck pixels kept for it (paintClouds)
-  // page css px: x0, x1, y0, y1, Lc target
+  // the rows of deck pixels kept for it (paintClouds): the MacBook's; a monitor's window sets its
+  // figures larger and lower
+  const INK_Y0 = () => (BIG() ? 40 : 78), INK_Y1 = () => (BIG() ? 420 : 332);
+  // scene points: x0, x1, y0, y1, Lc target. The MacBook's; on a monitor they are read from the
+  // figures themselves, once per layout (inkBoxes): the same part of each glyph box
+  let inkAt = "";
+  function inkBoxes() {
+    [".clock", ".wx .temp"].forEach((q, i) => {
+      const e = winEl && winEl.querySelector(q);
+      if (!e) return;
+      const b = e.getBoundingClientRect(), f = parseFloat(getComputedStyle(e).fontSize), cx = (b.left + b.right) / 2, half = (i ? 0.84 : 1.3) * f;
+      INK_BOX[i] = [cx - half, cx + half, b.top + 0.06 * f, b.top + 0.83 * f].map((v) => Math.round(v / Z)).concat(62);
+    });
+    return INK_BOX.join();
+  }
   const INK_BOX = [
     [616, 896, 80, 164, 62],   // clock
     [692, 820, 271, 329, 62],  // temperature
