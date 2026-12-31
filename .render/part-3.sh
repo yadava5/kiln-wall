@@ -1,1 +1,2 @@
-for s in 1512x982@2 2560x1440 1920x1080; do echo "== $s"; timeout 200 node designs/_shared/dev-audit.mjs designs/glass 20 100 --size $s 2>&1 | cut -c1-240 | tail -28; done
+git fetch -q --depth 1 origin main && git worktree add -q /tmp/main FETCH_HEAD && cp -r node_modules /tmp/main/ ; time node designs/_shared/dev/samepixels.mjs /tmp/main --designs glass --out /tmp/diff
+s=$?; mkdir -p .render/out/diff; ls -la /tmp/diff | head -40; for f in $(ls /tmp/diff | grep -v ref2 | head -6); do cp /tmp/diff/$f .render/out/diff/; done; exit $s

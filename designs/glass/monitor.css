@@ -122,6 +122,7 @@
 #github .legend span { overflow: hidden; text-overflow: ellipsis; }
 #github .hero { font-size: calc(44 * var(--u)); }
 .latest { margin-top: calc(8 * var(--u)); padding-top: calc(8 * var(--u)); }
+.latest > span:last-child { flex: none; width: calc(176 * var(--u)); text-align: right; }
 #io .hd.tight { margin-bottom: calc(3 * var(--u)); }
 /* the process lists share out their pane, five rows or ten */
 .procs { height: calc(100% - 28 * var(--u)); }

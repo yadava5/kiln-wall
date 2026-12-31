@@ -36,7 +36,8 @@ let failed = 0;
 const check = (name, ok, detail) => { console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : ": " + detail}`); failed += ok ? 0 : 1; };
 for (const design of only) for (const look of ["light", "dark"]) for (const [from, to] of WALKS) {
   const run = async (first, then) => {
-    const ctx = await browser.newContext({ viewport: null });
+    // (still clouds: how far a drift has got is no part of the question)
+    const ctx = await browser.newContext({ viewport: null, reducedMotion: "reduce" });
     await freeze(ctx);
     // the size has to stand before the page loads
     const page = await open(ctx, ROOT, design, `appearance=${look}`, lines, (p) => resize(p, first));

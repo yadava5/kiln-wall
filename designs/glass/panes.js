@@ -290,7 +290,7 @@
     const C68 = 2 * Math.PI * 68, C58 = 2 * Math.PI * 58;
     const pct = live(R.pct, null, (v) => String(Math.round(v)));
     // the arcs are SVG dashes: written once per update (and only when the string changes)
-    const arc = { set: (v) => attr(R.arc, "stroke-dasharray", `${(Math.max(BIG && !v ? 0 : 0.4, Math.min(100, v)) / 100 * C68).toFixed(2)} ${C68.toFixed(2)}`) };
+    const arc = { set: (v) => attr(R.arc, "stroke-dasharray", `${(Math.max(0.4, Math.min(100, v)) / 100 * C68).toFixed(2)} ${C68.toFixed(2)}`) };
     const el = { set: (v) => attr(R.elapsed, "stroke-dasharray", `${(Math.max(0.006, v) * C58).toFixed(2)} ${C58.toFixed(2)}`) };
     let daysKey = "", histKey = "";
     // the facts column's width (522 wing - 2 x 16 padding - 168 ring - 20 gap), and a canvas
@@ -308,7 +308,7 @@
       return cands[cands.length - 1];
     }
     if (BIG) {   // no reading yet is an empty ring and a word, not a full one
-      arc.set(0); attr(R.elapsed, "stroke-dasharray", `0 ${C58.toFixed(2)}`);
+      for (const e of [R.arc, R.elapsed]) attr(e, "visibility", "hidden");
       pct.set(null); txt(R.burn, "–"); txt(R.reset, "–"); txt(R.forecast, "The week's limit has not been read yet.");
     }
     return (s) => {
@@ -323,7 +323,10 @@
       if (R.fivebox.style.display !== fd) R.fivebox.style.display = fd;
       txt(R.five, live5 ? `Five-hour window ${Math.round(five.pct)}%${five.resets_at ? ", resets in " + dur(five.resets_at - t) : ""}` : "");
       pct.set(sd.pct);
-      if (BIG) attr(R.pct.parentNode, "class", sd.pct >= 99.5 ? "ringnum c" : "ringnum");
+      if (BIG) {
+        for (const e of [R.arc, R.elapsed]) attr(e, "visibility", "visible");
+        attr(R.pct.parentNode, "class", sd.pct >= 99.5 ? "ringnum c" : "ringnum");
+      }
       arc.set(sd.pct);
       el.set(Math.min(1, Math.max(0, (t - start) / WEEK)));
       // inside the ring: from a day in, the minutes would run into the inner arc
@@ -1453,6 +1456,8 @@
   const slots = [];   // one per pane: what to call on a line, and which inputs it last saw
   function mountRoom() {
     measure();
+    // on a monitor no pane's place or size follows the data: dev/geomcheck.mjs holds them all
+    for (const e of document.querySelectorAll(".room, .wing")) e.toggleAttribute("data-tiles", BIG);
     const want = [mountLimit, mountNeeds, mountWindow, mountActivity];
     if (PRESET !== "focus") {
       want.push(mountSessions, mountAgents, mountTokens);
