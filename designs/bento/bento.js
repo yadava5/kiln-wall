@@ -740,7 +740,7 @@
     tk.grid.forEach((gl, i) => {
       const gy = y(step * (i + 1)) - 5;
       const hit = (Math.abs(gy - (py + 4)) < 12 && pkR > W - 44) || (px > W - 50 && Math.abs(gy - 4 - py) < 16)
-        || traceNear(pts, W - inR - 32, W - inR + 2, gy - 11, gy + 3);
+        || (BIG && Math.abs(gy - 4 - y(filling)) < 14) || traceNear(pts, W - inR - 32, W - inR + 2, gy - 11, gy + 3);
       css(gl.t, "opacity", hit ? "0" : "1");
     });
     const fx = x(t), fy = y(filling);
@@ -838,7 +838,7 @@
       $("sp-bars").innerHTML = "";
       ag.bars = top.map(([k]) => {
         const b = el("div", null, $("sp-bars"));
-        b.style.cssText = `display:grid;grid-template-columns:${u(98)} 1fr ${u(28)};gap:${u(6)};align-items:center;margin-top:${u(4)}`;
+        b.style.cssText = `display:grid;grid-template-columns:${u(BIG ? 112 : 98)} 1fr ${u(28)};gap:${u(6)};align-items:center;margin-top:${u(4)}`;
         b.innerHTML = `<span class="k ell"></span><span style="height:${u(6)};border-radius:${u(3)};background:var(--track);overflow:hidden"><i class="tw" style="display:block;height:100%;border-radius:${u(3)};transform-origin:0 50%;transform:scaleX(0)"></i></span><span class="mn" style="font-size:${u(14)}"></span>`;
         return { name: b.children[0], bar: b.children[1].firstChild, n: num(b.children[2]), v: 0 };
       });
@@ -1087,8 +1087,9 @@
     if (key !== gh.key) {
       gh.key = key;
       const off = d0.getDay(), cols = Math.ceil((days.length + off) / 7), pl = 30, top = 15;
-      // on a monitor a column is whole pixels, as many as 54 of them leave room for
-      const pitch = BIG ? Math.floor(((561 - pl) / 54) * K) / K : 12.15, cell = BIG ? (Math.round(pitch * K) - Math.max(2, Math.round(1.6 * K))) / K : 10;
+      // on a monitor a column is whole pixels, as many as 54 of them leave room for (a year that
+      // needs the 54th reaches a little into the tile's edge; the pitch never changes with it)
+      const pitch = BIG ? Math.floor(((570 - pl) / 54) * K) / K : 12.15, cell = BIG ? (Math.round(pitch * K) - Math.max(2, Math.round(1.6 * K))) / K : 10;
       const gw = BIG ? pl + cols * pitch - (pitch - cell) : 674, gH = BIG ? Math.ceil(top + 7 * pitch + 17) : 117, svgEl = sheet("gh-svg", BIG ? 561 : 674, gH);
       const months = [], seen = {};
       let s2 = "";
@@ -1119,7 +1120,7 @@
   // P: 14 days of output; today's bar grows live from the token counter
   // =====================================================================================
   const makeDays = () => {
-    const W = BIG ? 189 : 194, H = BIG ? 172 : 118, g = sheet("fn-svg", W, H + 18), pl = 26;
+    const W = BIG ? 189 : 194, H = BIG ? 178 : 118, g = sheet("fn-svg", W, H + 18), pl = 26;
     const grid = [0, 1, 2].map((i) => ({ l: svg("line", { x1: pl, x2: W, class: i ? "ln-grid" : "ln-grid0" }, g), t: svg("text", { x: pl - 5, "text-anchor": "end", class: "axis" }, g) }));
     // value labels carry a halo: today's often sits over yesterday's taller bar
     return { g, W, H, pl, grid, bars: [], labels: [], max: null, peakT: svg("text", { "text-anchor": "middle", class: "axis halo" }, g),

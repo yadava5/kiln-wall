@@ -36,7 +36,7 @@
   function dims() {
     const w = innerWidth || 1512, h = innerHeight || 982;
     Z = h / H; W = w / Z;
-    HORIZON = BIG() ? 950 : 868; TOWN_TOP = HORIZON - 308;
+    HORIZON = BIG() ? 957 : 868; TOWN_TOP = HORIZON - 308;
     DPR = Math.min(2, window.devicePixelRatio || 1); DX = DPR * Z;
     TILE = Math.round((504 * W) / 1512); TW = W; SCALE = W / TILE;
   }
