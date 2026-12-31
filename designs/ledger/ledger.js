@@ -326,7 +326,8 @@
     // the ear: what needs him. Calm, it is type on the paper; a waiting or failed session
     // sends it to press (index.html). Three rows beside the head, each cut to the room the
     // ear has (EAR.room, read in measure()).
-    const sess = s.claude.sessions || [], ear = $("ear"), room = EAR.room, aw = s.analytics && s.analytics.ask_wait;
+    // (a monitor's ear gives the second row two lines: a question is worth reading there)
+    const sess = s.claude.sessions || [], ear = $("ear"), room = EAR.room, roomB = BIG ? 2 * room - 8 : room, aw = s.analytics && s.analytics.ask_wait;
     const since = (x) => x.since || s.t, bySince = (a, b) => since(a) - since(b);
     const waiting = sess.filter((x) => x.state === "waiting").sort(bySince), failed = sess.filter((x) => x.state === "failed").sort(bySince);
     const cut = (str, n, close) => (str.length <= n ? str : str.slice(0, n - 1 - close.length).trimEnd() + "…" + close);
@@ -348,7 +349,7 @@
       const tail = ` has waited ${F.span(age)}`;
       text($("earA"), cut(oldest.name, room - tail.length, "") + tail);
       const [w, close] = asks(oldest);
-      text($("earB"), cut(w, room, close));
+      text($("earB"), cut(w, roomB, close));
       // the next one waiting, else a failure, else how fast he usually answers
       // (in the alert ink when it is one)
       let c = BLANK;
@@ -367,7 +368,7 @@
       // the feed's own words for the failure, when its event carries any
       const ev = (s.claude.events || []).filter((e) => e.kind === "fail" && e.sid === f.sid).pop();
       const why = ev && String(ev.detail || "").replace(/\s+/g, " ").trim();
-      text($("earB"), cut(why ? `It stopped on: ${why}` : "Its last turn ended on an error; open the session to read it", room, ""));
+      text($("earB"), cut(why ? `It stopped on: ${why}` : "Its last turn ended on an error; open the session to read it", roomB, ""));
       text($("earC"), n > 1 ? cut(failedAt(failed[1]) + (n > 2 ? `; ${word(n - 2)} more` : ""), room, "") : BLANK);
       hot = n > 1;
     } else {
@@ -383,11 +384,11 @@
       const det = ask && /^perm\s+(\S+)/.exec(ask.detail || ""), asked = det ? `, for ${det[1]}` : /^q/i.test(ask && ask.detail || "") ? ", a question" : "";
       text($("earA"), BLANK);
       text($("earB"), cut(ask ? `Last asked ${sameDay(ask.t, s.t) ? "at" : "on"} ${when(ask.t)} by ${ask.name}${asked}`
-        : ev.length ? `Nothing has asked since ${when(ev[0].t)}` : " ", room, ""));
+        : ev.length ? `Nothing has asked since ${when(ev[0].t)}` : " ", roomB, ""));
       const took = ans && (/after\s+(\d+)\s*s/.exec(ans.detail || "") || [0, ans.t - ask.t])[1];
-      const med = aw && aw.count ? `your median over ${aw.count} asks is ${F.span(aw.median_s)}` : "";
+      const med = !(aw && aw.count) ? "" : BIG ? `usually in ${F.span(aw.median_s)}` : `your median over ${aw.count} asks is ${F.span(aw.median_s)}`;
       text($("earC"), cut(ans ? `You answered in ${F.span(+took)}${med ? "; " + med : ""}`
-        : med ? `When asked, you answer in ${F.span(aw.median_s)} (median of ${aw.count})` : "Nothing has asked for you in 14 days", room, ""));
+        : med ? (BIG ? `You usually answer in ${F.span(aw.median_s)}` : `When asked, you answer in ${F.span(aw.median_s)} (median of ${aw.count})`) : "Nothing has asked for you in 14 days", room, ""));
     }
     // classList writes only on a change: remove() rewrites the attribute even when the
     // class is absent, a style invalidation on every line. The block is laid or lifted
@@ -412,6 +413,7 @@
   const LC = { el: $("limitChart"), w: 0, sig: null, head: null };
   function lead(s) {
     const lim = s.claude.limits || {}, L7 = lim.seven_day || {}, H = lim.history || [];
+    $("lead").classList.toggle("none", L7.resets_at == null);
     if (L7.resets_at == null) { leadHed.set(["The weekly limit\nis not reported"]); return; }
     const weekStart = L7.resets_at - 7 * 86400, age = s.t - weekStart;
     const before = H.filter((h) => h[0] < weekStart);
@@ -668,7 +670,9 @@
       const rest = rows.splice(room - 1);
       const st = [...new Set(rest.map((x) => x.state))];
       const where = rest.every((x) => x.bg) ? " in the background" : "";
-      rows.push({ key: "_more", more: true, name: `${rest.length} more${where}, ${st.length === 1 ? "all " + st[0] : st.join(" and ")}` });
+      const which = st.length === 1 ? "all " + st[0] : st.slice(0, -1).join(", ") + " and " + st[st.length - 1];
+      rows.push(BIG ? { key: "_more", past: true, name: `${rest.length} more`, note: `${where ? "in the background, " : ""}${which}` }
+        : { key: "_more", more: true, name: `${rest.length} more${where}, ${st.length === 1 ? "all " + st[0] : st.join(" and ")}` });
     }
     // a monitor's table has room to spare on most days: the rows left over say who was here last
     // (from the feed's events), so the desk is never a hole under two sessions
@@ -1263,7 +1267,7 @@
       tf(MB.rects[i], `translateX(${at[0]}px) scaleX(${(at[1] / w).toFixed(5)})`);
       // label each part under itself; free sits at the right edge; anything that
       // would collide with the label before it stays unlabelled
-      const s = `${k} ${r1(v)}`, lw = s.length * 5.6 * U, lx = isFree ? w : at[0];
+      const s = `${k} ${r1(v)}`, lw = s.length * (BIG ? 6 * U : 5.6), lx = isFree ? w : at[0];
       const fits = isFree ? w - lw > lastEnd + 8 : bw > 40 && x > lastEnd + 8 && x + lw < w - 52 * U;
       tf(MB.labels[i], `translateX(${px(lx)}px)`);
       text(MB.labels[i].firstChild, fits ? s : "");

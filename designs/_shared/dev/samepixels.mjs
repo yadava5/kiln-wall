@@ -5,9 +5,7 @@
 //   git worktree add ../wall-main main && node designs/_shared/dev/samepixels.mjs ../wall-main
 //
 // A live page never draws the same picture twice (a drifting cloud, a beating dot, a tween), so
-// time is frozen first: Playwright's clock stands in for Date, performance.now, timers and
-// animation frames and moves only when told to, Math.random is seeded, CSS motion lands at
-// once, and no Web Animation runs. The reference is drawn twice, and unless it equals itself the
+// time is frozen first (frozen.mjs). The reference is drawn twice, and unless it equals itself the
 // comparison counts for nothing: that is the control, and it fails the run.
 //
 // Cases: each design light and dark, over several feed lines, with no, one and many sessions, no
@@ -17,6 +15,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sizeArg, positional } from "./size.mjs";
 import { fixture } from "./fixture-lines.mjs";
+import { freeze, open } from "./frozen.mjs";
 const { chromium } = await import(process.env.PLAYWRIGHT_CORE || "playwright-core");
 const HERE = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const argv = process.argv.slice(2), opt = (n, d) => { const i = argv.indexOf(n); return i < 0 ? d : argv[i + 1]; };
@@ -41,30 +40,13 @@ const CASES = [
 
 const browser = await chromium.launch({ executablePath: join(HERE, "designs/_shared/chrome-bg.sh"), args: ["--allow-file-access-from-files", "--hide-scrollbars"] });
 const ctx = await browser.newContext({ viewport: { width: size.width, height: size.height }, deviceScaleFactor: size.dpr });
-await ctx.addInitScript(() => {
-  let s = 7; Math.random = () => (s = (s * 16807) % 2147483647) / 2147483647;
-  Element.prototype.animate = () => ({ currentTime: 0, playState: "finished", cancel() {}, pause() {}, play() {}, finish() {}, finished: Promise.resolve() });
-  const still = () => { const e = document.createElement("style"); e.textContent = "*,*::before,*::after{transition:none!important;animation:none!important}"; document.documentElement.appendChild(e); };
-  if (document.documentElement) still(); else new MutationObserver((_, o) => { if (document.documentElement) { o.disconnect(); still(); } }).observe(document, { childList: true });
-});
+await freeze(ctx);
 async function draw(root, design, look, [, n, mutate, query]) {
-  const page = await ctx.newPage(), errs = [];
-  page.on("pageerror", (e) => errs.push(String(e).slice(0, 200)));
-  // paused before the page loads, so not even its own first timers see real time pass
-  await page.clock.install({ time: lines[0].t * 1000 });
-  await page.clock.pauseAt(lines[0].t * 1000 + 1000);
-  await page.goto(`file://${join(resolve(root), "designs", design, "index.html")}?appearance=${look}${query ? "&" + query : ""}`);
-  await page.waitForFunction(() => window.kiln && window.kiln.update);
-  for (const l of lines.slice(0, n)) {
-    const x = structuredClone(l); if (mutate) mutate(x);
-    await page.evaluate((s) => window.kiln.update(s), JSON.stringify(x));
-    if (l.t > lines[n - 1].t - 1) await page.clock.runFor(500);
-  }
-  await page.evaluate(() => document.fonts.ready.then(() => 0));
-  await page.clock.runFor(2000);
+  const fed = lines.slice(0, n).map((l) => { const x = structuredClone(l); if (mutate) mutate(x); return x; });
+  const page = await open(ctx, root, design, `appearance=${look}${query ? "&" + query : ""}`, fed);
   const png = await page.screenshot({ type: "png" });
   await page.close();
-  return { png, errs };
+  return { png, errs: page.errs };
 }
 let bad = 0, control = 0;
 for (const design of designs) for (const look of ["light", "dark"]) for (const c of CASES) {

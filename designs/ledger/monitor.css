@@ -34,9 +34,9 @@
 #lead,#weather,#output,#secDays,#secMatrix,#secMix,#secNews,#desk,#commits,#machine{margin-top:0!important}
 
 /* ---------- the masthead, open over the fold ---------- */
-.mast{column-gap:0;padding:0 0 .4rem;
+.mast{position:relative;column-gap:0;padding:0 0 .4rem;grid-template-rows:4.8rem;   /* as deep calm as at press */
   /* the nameplate and the dateline end where the opening begins */
-  grid-template-columns:28.8rem 0 calc(50vw - var(--edge) - var(--bay) - 28.8rem) calc(2 * var(--bay)) minmax(0,1fr) 0 12.8rem}
+  grid-template-columns:28.8rem 0 calc(50vw - var(--edge) - var(--bay) - 28.8rem) calc(2 * var(--bay)) minmax(0,1fr) 0 14.4rem}
 .mast .name{grid-column:1;font-size:5.2rem;white-space:nowrap}
 .mast .cr:nth-of-type(1){grid-column:2}
 .mast .edition{grid-column:3;font-size:1rem;padding-left:1.4rem}
@@ -44,18 +44,19 @@
 .mast .ear{grid-column:5}
 .mast .cr:nth-of-type(3){grid-column:6}
 .mast .clock{grid-column:7}
-.mast .clock .t{font-size:4.2rem;width:2.6em}
+.mast .clock .t{font-size:4.2rem;width:2.8em}
 .mast .clock .ap{font-size:1.3rem}
 .sub{height:4px;margin-bottom:.5rem}
 .period .pulse{width:.5rem;height:.5rem}
-.ear{grid-template-columns:16.4rem minmax(0,1fr);column-gap:1.6rem;padding-right:1.4rem}
+.ear{position:static;grid-template-columns:16.6rem minmax(0,1fr);column-gap:1.8rem;padding-right:1rem}
 .ear .hed{font-size:2.05rem}
 .ear .nt p{font-size:.95rem;line-height:1.24}
 /* the question has two lines here */
 .ear .nt .b{white-space:normal;height:2.48em;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;text-wrap:pretty}
-.ear:not(.on) .nt .b{height:auto}
-.ear .press{left:-.8rem;width:17.6rem;top:-.4rem;bottom:-.8rem}
-.ear .kick{font-size:1rem}
+.ear:not(.on) .nt .b{height:auto;max-height:2.48em}
+/* laid from the page's own top margin down onto the rule, whatever the words beside it */
+.ear .press{left:calc(50vw - var(--edge) + var(--bay) - .8rem);width:18.2rem;top:-.8rem;bottom:0}
+.ear .kick{left:calc(50vw - var(--edge) + var(--bay));top:-.1rem;font-size:1rem}
 .ear .kick span{font-size:max(.8rem,12px)}
 
 /* ---------- the two pages ---------- */
@@ -95,7 +96,8 @@
 #pctBox .pc{font-size:3.4rem!important}
 #pctBox.full .fig{font-size:5.6rem!important;line-height:1.086}
 #pctBox.full .pc{font-size:2.5rem!important}
-#pctBox .lbl{margin-top:.6rem}
+#pctBox .lbl{margin-top:.4rem}
+#lead.none > :not(.kicker):not(#leadHed),#lead.none #pctBox,#lead.none #leadThree,#lead.none #limitChart{visibility:hidden}
 /* the three figures, a ruled line each: the figure, then what it is */
 #leadThree{grid-area:4/2;align-self:end;margin:0!important;border:0!important;padding:0!important;grid-template-columns:minmax(0,1fr)!important}
 #leadThree > div:first-child{box-shadow:0 -1px var(--hair)}
@@ -147,9 +149,10 @@
 .tbl .empty{height:var(--rhM);line-height:var(--rhM);font-size:1.05rem}
 .tbl .row .bgk{font-size:max(.7rem,11px)}
 .dot{width:.6rem;height:.6rem;margin-right:.5rem}
-#sessT .th,#sessT .row{grid-template-columns:minmax(0,1fr) 4.8rem 11.6rem 5rem 5rem 11.4rem 4.8rem 4rem 4rem}
+#sessT .th,#sessT .row{grid-template-columns:minmax(0,1fr) 4.8rem minmax(11.6rem,.6fr) 5rem 5rem 11.4rem 4.8rem 4rem 4rem}
 #sessT{font-size:1rem}
 #agT .th,#agT .row{grid-template-columns:8.6rem minmax(0,1fr) 9rem 7rem}
+#repoT .th,#repoT .row{grid-template-columns:var(--colsM)}
 #ghCols{grid-template-columns:minmax(0,1fr) 19.4rem!important;column-gap:1.6rem!important}
 #ghDeck{font-size:.95rem!important;max-width:none!important;--lines:1!important;margin-top:.3rem!important}
 .wire{height:4.2rem;font-size:.9rem;margin-top:.4rem}
@@ -163,6 +166,18 @@
 .tbl .row.flag .sp{color:var(--claret)}
 .tbl .row > .mo,.tbl .th > .mo{display:block}
 #macHed{font-size:1.5rem!important}
+
+/* ---------- the presets (config.js: layout) ---------- */
+/* weekend: there is room here for the fortnight and the machine both, so it is the daily page */
+.page[data-layout=weekend] #machine{display:grid}
+.page[data-layout=weekend] #secDays{grid-column:9/13!important}
+.page[data-layout=weekend] #secMatrix{grid-column:1/5!important}
+.page[data-layout=weekend] #secMix{grid-column:5/8!important}
+/* brief: the lead alone, over the fold */
+.page[data-layout=brief]{grid-template-rows:auto auto minmax(0,1fr)}
+.page[data-layout=brief]::before,.page[data-layout=brief] .pgR{display:none}
+.page[data-layout=brief] .pgL{grid-column:1/-1;align-content:center}
+.page[data-layout=brief] #lead{grid-area:1/3/2/11!important;zoom:1.3;margin:0}
 
 /* ---------- the close ---------- */
 .close{grid-row:4;font-size:.9rem;margin-top:.7rem;padding:.4rem 0 .7rem;grid-template-columns:10rem repeat(12,auto)}
