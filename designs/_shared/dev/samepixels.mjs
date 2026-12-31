@@ -50,10 +50,11 @@ await ctx.addInitScript(() => {
 async function draw(root, design, look, [, n, mutate, query]) {
   const page = await ctx.newPage(), errs = [];
   page.on("pageerror", (e) => errs.push(String(e).slice(0, 200)));
+  // paused before the page loads, so not even its own first timers see real time pass
   await page.clock.install({ time: lines[0].t * 1000 });
+  await page.clock.pauseAt(lines[0].t * 1000 + 1000);
   await page.goto(`file://${join(resolve(root), "designs", design, "index.html")}?appearance=${look}${query ? "&" + query : ""}`);
   await page.waitForFunction(() => window.kiln && window.kiln.update);
-  await page.clock.pauseAt(lines[0].t * 1000 + 60000);
   for (const l of lines.slice(0, n)) {
     const x = structuredClone(l); if (mutate) mutate(x);
     await page.evaluate((s) => window.kiln.update(s), JSON.stringify(x));
