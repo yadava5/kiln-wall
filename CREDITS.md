@@ -10,10 +10,10 @@ Every bundled font is under the SIL Open Font License 1.1. Its licence text sits
 |---|---|---|---|
 | Bricolage Grotesque | bento | 2022 The Bricolage Grotesque Project Authors | `designs/bento/fonts/OFL-BricolageGrotesque.txt` |
 | Instrument Sans | bento | 2022 The Instrument Sans Project Authors | `designs/bento/fonts/OFL-InstrumentSans.txt` |
-| B612, B612 Mono | flightdeck | 2012 The B612 Project Authors | `designs/flightdeck/fonts/OFL.txt` |
+| B612, B612 Mono | flightdeck (legacy) | 2012 The B612 Project Authors | `legacy/flightdeck/fonts/OFL.txt` |
 | Atkinson Hyperlegible Next | glass | 2020–2024 The Atkinson Hyperlegible Next Project Authors | `designs/glass/fonts/OFL-AtkinsonHyperlegibleNext.txt` |
 | Red Hat Display | glass | 2024 The Red Hat Project Authors | `designs/glass/fonts/OFL-RedHatDisplay.txt` |
-| Archivo | horizon | 2020 The Archivo Project Authors | `designs/horizon/fonts/OFL-Archivo.txt` |
+| Archivo | horizon (legacy) | 2020 The Archivo Project Authors | `legacy/horizon/fonts/OFL-Archivo.txt` |
 | Newsreader | ledger | 2020 The Newsreader Project Authors | `designs/ledger/fonts/OFL.txt` |
 | Schibsted Grotesk | ledger | 2023 The Schibsted-Grotesk Project Authors | `designs/ledger/fonts/OFL.txt` |
 | Fraunces | missionmap | 2018 The Fraunces Project Authors | `designs/missionmap/fonts/OFL-Fraunces.txt` |

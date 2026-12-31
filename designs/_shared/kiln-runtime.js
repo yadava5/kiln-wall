@@ -81,6 +81,13 @@
 //                        quit, screen changes and every 5 s, and sends it only when it changed.
 //   Kiln.onDock(fn)      fn(dock) once at once (dock may still be null), then on every change:
 //                        lay out the strips above and below the Dock there. Never per line.
+//   Kiln.size            "laptop" | "monitor": which of a design's two layouts this page is for,
+//                        from its size and shape alone (at least 1800 px wide and 16:10 or
+//                        wider), never from a display's name. Also on <html data-kiln-size>,
+//                        set before the design's own scripts run, so its CSS can choose too.
+//   Kiln.onSize(fn)      fn({w, h, dpr, size}) when the page changes size, shape or scale
+//                        while it runs (a display comes or goes), after data-kiln-size is
+//                        set: lay everything out anew there and draw Kiln.state at once.
 //   Kiln.fmt            shared formatters (tokens, bytes, rate, pct, temp, tempValue,
 //                        wind, clock, until, ago). fmt.wind(kmh, {unit, digits}): "10 mph"
 //                        under F, "16 km/h" under C; unit false -> number only, "only" ->
@@ -549,6 +556,32 @@
     Object.assign(area.style, { left: d.x0 + "px", top: d.y0 + "px", width: d.x1 - d.x0 + "px", height: d.y1 - d.y0 + "px" });
   }
 
+  // ---------- the page's size class (Kiln.size) ----------
+  // One layout is drawn for the MacBook's panel (1512x982, 1.54:1; every Mac laptop's is within
+  // a few points of that shape), one for a monitor. The class is the page's size and shape and
+  // nothing else: a display with room (1800 px) that is 16:10 or wider. Everything else keeps
+  // the first layout.
+  const WIDE = matchMedia("(min-width: 1800px) and (min-aspect-ratio: 16/10)");
+  const sizeListeners = [];
+  let page = null;
+  function readSize() {
+    const n = { w: innerWidth, h: innerHeight, dpr: window.devicePixelRatio || 1, size: WIDE.matches ? "monitor" : "laptop" };
+    if (page && ["w", "h", "dpr", "size"].every((k) => page[k] === n[k])) return;
+    const first = !page;
+    page = n;
+    if (document.documentElement.dataset.kilnSize !== n.size) document.documentElement.dataset.kilnSize = n.size;
+    if (first) return;
+    for (const fn of sizeListeners) safe(fn, Object.assign({}, n));
+  }
+  readSize();
+  addEventListener("resize", readSize);
+  // a move between displays of one size but another scale fires no resize: the resolution's
+  // own query does, and is set again for the new scale
+  (function onScale() {
+    const m = matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`);
+    m.addEventListener("change", () => { readSize(); onScale(); }, { once: true });
+  })();
+
   window.kiln = {
     update,
     config(c) {
@@ -567,6 +600,8 @@
     onBeat(fn) { beatListeners.push(fn); },   // the live dot: at most ~1 beat a second
     onPrefs(fn) { prefsListeners.push(fn); },  // fn({appearance, tempUnit}) on a change
     onDock(fn) { dockListeners.push(fn); safe(fn, dock); },  // once now, then on every change
+    onSize(fn) { sizeListeners.push(fn); },    // fn({w, h, dpr, size}) when the page's size changes
+    get size() { return page.size; },
     get dock() { return dock; },
     get appearance() { return prefs.appearance; },
     get tempUnit() { return prefs.tempUnit; },
