@@ -65,6 +65,7 @@
 /* (the ring's own letters are drawn at 212/168 of their size) */
 .ring .axis { font-size: calc(var(--ax) * 0.8); }
 .ringcap { font-size: 10.5px; }
+.ringnum.c { font-size: 50px; }   /* 100: three figures and the sign inside the inner arc */
 
 /* ---------- needs you ---------- */
 .needs { grid-template-columns: calc(60 * var(--u)) 1fr; gap: calc(16 * var(--u)); }
@@ -75,7 +76,8 @@
 .needs .sub { font-size: calc(13.5 * var(--u)); }
 
 /* ---------- sessions and agents: fixed rows, whoever is there ---------- */
-.srow, .scol { grid-template-columns: minmax(0, 1fr) calc(84 * var(--u)) calc(56 * var(--u)) calc(110 * var(--u)) calc(72 * var(--u)) calc(22 * var(--u)); }
+.srow, .scol { grid-template-columns: minmax(0, 1fr) calc(84 * var(--u)) calc(56 * var(--u)) calc(104 * var(--u)) calc(78 * var(--u)) calc(22 * var(--u)); }
+.scol span { white-space: nowrap; }
 .srow { height: var(--rh); }
 .srow .cnum { font-size: calc(17 * var(--u)); }
 .srow .cnum small { font-size: calc(12 * var(--u)); }
@@ -121,4 +123,9 @@
 #github .hero { font-size: calc(44 * var(--u)); }
 .latest { margin-top: calc(8 * var(--u)); padding-top: calc(8 * var(--u)); }
 #io .hd.tight { margin-bottom: calc(3 * var(--u)); }
-.proc { height: calc(30 * var(--u)); font-size: calc(13.5 * var(--u)); }
+/* the process lists share out their pane, five rows or ten */
+.procs { height: calc(100% - 28 * var(--u)); }
+.procs > div, .procs [data-r] { display: flex; flex-direction: column; min-height: 0; }
+.procs [data-r] { flex: 1; }
+.proc { flex: 0 1 calc(56 * var(--u)); height: auto; min-height: 0; font-size: calc(14.5 * var(--u)); }
+.proc span:last-child { font-size: calc(17 * var(--u)); }

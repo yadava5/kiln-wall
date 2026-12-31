@@ -16,7 +16,7 @@ import { freeze, open, settle } from "../designs/_shared/dev/frozen.mjs";
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const { chromium } = await import(process.env.PLAYWRIGHT_CORE || "playwright-core");
 const opt = (n, d) => { const i = process.argv.indexOf(n); return i < 0 ? d : process.argv[i + 1]; };
-const only = opt("--only", "ledger").split(","), OUT = opt("--out", "");
+const only = opt("--only", "ledger,glass").split(","), OUT = opt("--out", "");
 if (OUT) mkdirSync(OUT, { recursive: true });
 const WALKS = [["1512x982@2", "2560x1440@1"], ["2560x1440@1", "1512x982@2"], ["2560x1440@1", "1920x1080@1"], ["1920x1080@1", "2560x1440@1"], ["1728x1117@2", "3840x2160@1"]];
 // one line: what a page draws from a run of them (a hysteresis, a curve's last second) differs with
@@ -40,7 +40,9 @@ for (const design of only) for (const look of ["light", "dark"]) for (const [fro
     await freeze(ctx);
     // the size has to stand before the page loads
     const page = await open(ctx, ROOT, design, `appearance=${look}`, lines, (p) => resize(p, first));
-    if (then) { await resize(page, then); await settle(page); }
+    // (the fresh page waits as long, or its clouds would not have drifted as far)
+    if (then) await resize(page, then);
+    await settle(page);
     const size = await page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio, Kiln.size].join(" ")), png = await shot(page);
     await ctx.close();
     return { png, size, errs: page.errs };

@@ -290,7 +290,7 @@
     const C68 = 2 * Math.PI * 68, C58 = 2 * Math.PI * 58;
     const pct = live(R.pct, null, (v) => String(Math.round(v)));
     // the arcs are SVG dashes: written once per update (and only when the string changes)
-    const arc = { set: (v) => attr(R.arc, "stroke-dasharray", `${(Math.max(0.4, Math.min(100, v)) / 100 * C68).toFixed(2)} ${C68.toFixed(2)}`) };
+    const arc = { set: (v) => attr(R.arc, "stroke-dasharray", `${(Math.max(BIG && !v ? 0 : 0.4, Math.min(100, v)) / 100 * C68).toFixed(2)} ${C68.toFixed(2)}`) };
     const el = { set: (v) => attr(R.elapsed, "stroke-dasharray", `${(Math.max(0.006, v) * C58).toFixed(2)} ${C58.toFixed(2)}`) };
     let daysKey = "", histKey = "";
     // the facts column's width (522 wing - 2 x 16 padding - 168 ring - 20 gap), and a canvas
@@ -307,6 +307,10 @@
       }
       return cands[cands.length - 1];
     }
+    if (BIG) {   // no reading yet is an empty ring and a word, not a full one
+      arc.set(0); attr(R.elapsed, "stroke-dasharray", `0 ${C58.toFixed(2)}`);
+      pct.set(null); txt(R.burn, "–"); txt(R.reset, "–"); txt(R.forecast, "The week's limit has not been read yet.");
+    }
     return (s) => {
       const lim = s.claude && s.claude.limits;
       const sd = lim && lim.seven_day;
@@ -319,6 +323,7 @@
       if (R.fivebox.style.display !== fd) R.fivebox.style.display = fd;
       txt(R.five, live5 ? `Five-hour window ${Math.round(five.pct)}%${five.resets_at ? ", resets in " + dur(five.resets_at - t) : ""}` : "");
       pct.set(sd.pct);
+      if (BIG) attr(R.pct.parentNode, "class", sd.pct >= 99.5 ? "ringnum c" : "ringnum");
       arc.set(sd.pct);
       el.set(Math.min(1, Math.max(0, (t - start) / WEEK)));
       // inside the ring: from a day in, the minutes would run into the inner arc
@@ -487,7 +492,7 @@
   // Sessions' height in the left wing; Agents fills the rest (index.html, .wing.left)
   let leftSplit = 268;
   const LEFT_REST = 928 - 3 * 10 - 262 - 74;   // the two panes' share of the wing: 562
-  const ROOMS = 6, SPW = 110, SPH = 28;   // on a monitor: rows (the pane's height is fixed), a sparkline
+  const ROOMS = 6, SPW = 104, SPH = 28;   // on a monitor: rows (the pane's height is fixed), a sparkline
   function mountSessions() {
     const root = $("sessions");
     root.innerHTML = BIG ? `<div class="hd"><h2>Sessions</h2><span class="aside" data-r="sum"></span></div>
@@ -1292,7 +1297,7 @@
 
   /* ---- the last 14 days (week preset) ---- */
   function mountFortnight() {
-    const root = $("fortnight"), W = BIG ? 666 : 552, H = BIG ? 208 : 170;
+    const root = $("fortnight"), W = BIG ? 666 : 552, H = BIG ? 226 : 170;
     root.innerHTML = `<div class="hd"><h2>The last 14 days</h2><span class="aside" data-r="range"></span></div>
       <svg ${dim(W, H)} data-r="bars"></svg>
       <div class="today" style="grid-template-columns:repeat(5,1fr)" data-r="tot"></div>`;
@@ -1304,7 +1309,7 @@
       const k = JSON.stringify([days.map((d) => d.out), A.prompts, A.fails, A.ask_wait, A.concurrency]);
       if (k === key) return;
       key = k;
-      const pl = 32, pb = 18, pt = 16, sc = scale(Math.max(...days.map((d) => d.out)), 2);
+      const pl = 32, pb = 18, pt = 16, sc = scale(Math.max(...days.map((d) => d.out)), BIG ? 4 : 2);
       const y = (v) => pt + (1 - v / sc.top) * (H - pt - pb), bw = (W - pl) / days.length;
       let g = sc.grid.map((v) => `<line x1="${pl}" x2="${W}" y1="${y(v)}" y2="${y(v)}" class="${v ? "g1" : "g0"}"/><text x="${pl - 6}" y="${y(v) + 3.5}" text-anchor="end" class="axis">${axisK(v)}</text>`).join("");
       days.forEach((d, i) => {
@@ -1351,7 +1356,11 @@
     let calKey = "", repoKey = "";
     return (s) => {
       const G = s.github;
-      if (!G || !G.days) { txt(R.aside, "GitHub has not reported yet"); return; }
+      if (!G || !G.days) {
+        txt(R.aside, "GitHub has not reported yet");
+        if (BIG) { for (const f of [tot, today, week]) f.set(null); for (const e of [R.streak, R.best, R.lt]) txt(e, "–"); }
+        return;
+      }
       const t = s.t, days = G.days;
       tot.set(G.total_year); today.set(G.today); week.set(G.week);
       txt(R.streak, G.streak); txt(R.su, G.streak === 1 ? "day" : "days");
