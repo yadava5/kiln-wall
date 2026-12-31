@@ -1598,7 +1598,7 @@
     VG.w = Math.round($("vig").clientWidth); VG.h = Math.round($("vig").clientHeight);
     // the plate is engraved for one about 190 pt deep; a larger one is the same plate, cut larger
     VG.s = BIG ? VG.h / 190 : 1;
-    if (BIG) { const c = $("sessT").querySelector(".th .mo + .mo"); SP.w = Math.round(c.clientWidth - rem(1.6)); SP.h = rem(1.2); }
+    if (BIG) { const c = $("sessT").querySelector(".th .mo + .mo"); SP.w = Math.max(0, Math.round(c.clientWidth - rem(1.6))); SP.h = rem(1.2); }
     { const p = $("earA"); EAR.room = Math.max(24, Math.floor(p.clientWidth / (parseFloat(getComputedStyle(p).fontSize) * 0.5))); }
     LC.sig = SB.sig = OC.sig = DY.sig = MX.sig = MI.sig = CAL.sig = null;
     CAL.G = MX.A = MI.A = SB.A = DY.A = CR.sec = OC.avF = null;
