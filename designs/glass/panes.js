@@ -680,6 +680,7 @@
       txt(r.age, mclock(now - start));
       txt(r.desc, SHARE ? "Task hidden" : a.desc || "");
       html(r.act, idle > 120 ? `idle ${durSlots(idle, false)}` : "active");
+      if (BIG && idle > 120) txt(r.in, `idle ${dur(idle, false)}`);   // (one line: a quiet agent says so in place of its session)
     };
     const COLS = ["var(--machine)", "var(--agent)", "var(--ok)"];
     let shareKey = "";

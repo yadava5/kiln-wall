@@ -235,7 +235,7 @@
     svg("line", { x1: pl, x2: W, y1: y(0), y2: y(0), class: "ln-grid0" }, g);
     const halo = svg("circle", { r: 8, style: "fill:var(--burn-2)", opacity: 0.25 }, g);
     const head = svg("circle", { r: 4, style: "fill:var(--head)" }, g);
-    if (BIG) attr(head, "cx", -99), attr(halo, "cx", -99);   // no reading yet is no point on the chart
+    if (BIG) for (const e of [head, halo]) attr(e, "cx", -99);   // no reading yet is no point on the chart
     return {
       x, y, days, close, closeT, fcL, fcT, resetT, pace, paceT, used, gap, cut, halo, head,
       pct: num($("wk-pct")),
