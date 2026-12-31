@@ -111,7 +111,7 @@ npm ci
 npx playwright-core install chromium-headless-shell
 npm run fixture     # regenerate designs/_shared/fixture.js (deterministic: same seed, same bytes)
 npm run errcount    # every look replays the fixture; exits 1 on any page or console error
-npm run stills      # 1512×982 @2× PNGs of every look
+npm run stills      # 1512×982 @2× PNGs of every look (-- --size 2560x1440 for a monitor)
 npm run media       # the README loops and the release videos (needs ffmpeg, ImageMagick, img2webp)
 ```
 
@@ -154,7 +154,7 @@ Honest status: measured on an M1 Pro MacBook Pro 14 under ordinary desktop load 
 ## What is not done
 
 - **No notarized release.** You build it yourself with `scripts/install.sh`. It is ad-hoc signed by your own toolchain, not by a developer ID.
-- **Tuned for one screen size.** Every design is laid out and checked at 1512×982 points, a 14-inch MacBook Pro. It runs on any display (one window each), but other sizes are not checked.
+- **Tuned for two kinds of screen.** Every design is laid out and checked at 1512×982 points, a 14-inch MacBook Pro. Ledger, Glass and Bento have a second layout for a 16:9 monitor, checked at 2560×1440 and 1920×1080. Everything runs on any display (one window each), but other sizes are only checked for errors, and so far the second layouts have been looked at in Chromium, not in the app.
 - **Performance is over budget** on several designs (see [Performance](#performance)).
 - **The weekly-limit panels need a statusline script** to record plan limits. The feed does not call any Anthropic API.
 - **Apple Silicon only, as tested.** `build.sh` targets the host architecture; Intel is untested.
@@ -170,6 +170,7 @@ tests/              feed_serve_test.py: the shared feed's protocol, against real
                     feed_ci_test.py: the ci block, against a fake GitHub;
                     feed_limits_test.py: the weekly limit's readings and usage resets;
                     week_curve_test.mjs: the week's curve as each design draws it;
+                    resize_test.mjs: a page resized while it runs, against a fresh one;
                     visibility/: the visibility notification's change detection
 demo/               the fixture generator and the render / error-count tools
 docs/               designing.md (the design contract and feed schema), shared-feed.md, visibility.md, media/
