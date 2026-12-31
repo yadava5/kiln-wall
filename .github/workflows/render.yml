@@ -18,17 +18,16 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
-      - run: npx playwright-core install --with-deps chromium-headless-shell
+      - run: npm ci && npx playwright-core install chromium-headless-shell
       - name: the part
         run: |
           mkdir -p .render/out
           set +e
           bash .render/part-${{ matrix.n }}.sh > .render/out/log.txt 2>&1
           echo $? > .render/out/exit.txt
-      - uses: actions/upload-artifact@v4
-        with:
-          name: part-${{ matrix.n }}
-          path: .render/out/
-          retention-days: 3
-          compression-level: 1
+          tail -5 .render/out/log.txt
+      # the pictures are read back out of this log: the synthetic fixture's, and nothing else
+      - name: hand over
+        run: |
+          cd .render/out
+          find . -type f -size -12M | sort | while read -r f; do echo "@@F ${f#./}"; base64 -w 4000 "$f"; echo "@@E"; done

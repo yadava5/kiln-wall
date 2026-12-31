@@ -1,2 +1,1 @@
-node demo/stills.mjs .render/out/b --only ledger-light,ledger-dark,glass-dark,bento-light
-nproc
+cp .render/files/shoot.mjs demo/_shoot.mjs; time node demo/_shoot.mjs .render/files/b.json
