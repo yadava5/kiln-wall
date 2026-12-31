@@ -35,11 +35,10 @@ body{background-image:radial-gradient(var(--grain) .7px,transparent .8px);backgr
 #lead,#weather,#output,#secDays,#secMatrix,#secMix,#secNews,#desk,#commits,#machine{margin-top:0!important}
 
 /* ---------- the masthead, open over the fold ---------- */
-.mast{grid-template-columns:auto 1.4rem 0 1.4rem minmax(0,1fr) calc(2 * var(--bay)) minmax(0,1fr) 0 12.8rem;column-gap:0;padding:0 0 .4rem;min-height:5rem;
-  /* the first five columns end where the opening begins */
-  --half:calc(50vw - var(--edge) - var(--bay))}
-.mast{grid-template-columns:28.2rem 0 calc(var(--half) - 28.2rem) calc(2 * var(--bay)) minmax(0,1fr) 0 12.8rem}
-.mast .name{grid-column:1;font-size:5.2rem}
+.mast{column-gap:0;padding:0 0 .4rem;
+  /* the nameplate and the dateline end where the opening begins */
+  grid-template-columns:28.8rem 0 calc(50vw - var(--edge) - var(--bay) - 28.8rem) calc(2 * var(--bay)) minmax(0,1fr) 0 12.8rem}
+.mast .name{grid-column:1;font-size:5.2rem;white-space:nowrap}
 .mast .cr:nth-of-type(1){grid-column:2}
 .mast .edition{grid-column:3;font-size:1rem;padding-left:1.4rem}
 .mast .cr:nth-of-type(2){display:none}
@@ -67,8 +66,11 @@ body{background-image:radial-gradient(var(--grain) .7px,transparent .8px);backgr
 .page::before{content:"";grid-column:2;grid-row:3;justify-self:center;width:1px;background:var(--hair);margin:.3rem 0 0}
 .sec{padding-top:.4rem}
 .h3{font-size:.95rem;margin-bottom:.4rem}
+.h3 > span:last-child{font-size:.85rem;padding-left:.5rem}
 .lbl{font-size:var(--small);margin-top:.2rem}
 .kv{font-size:.95rem;padding:0;height:1.8rem;line-height:calc(1.8rem - 1px)}
+#figures .kv,.top5 .kv{font-size:.9rem;height:1.6rem;line-height:calc(1.6rem - 1px)}
+.top5 .kv{height:1.5rem;line-height:calc(1.5rem - 1px)}
 .foot5{font-size:.9rem;margin-top:.2rem}
 .deck{font-size:1.25rem}
 
@@ -86,15 +88,22 @@ body{background-image:radial-gradient(var(--grain) .7px,transparent .8px);backgr
 /* the figure he looks at most, with the three that go with it at its side and the whole week,
    reset to reset, under both */
 #leadFig{display:contents!important}
-#lead{display:grid;grid-template-columns:16rem minmax(0,1fr);grid-template-rows:auto auto auto auto minmax(0,1fr) auto;align-content:start}
-#lead > .kicker,#lead > .hl,#limitChart,#five{grid-column:1/-1}
-#pctBox{grid-column:1;grid-row:4;margin-top:.4rem}
-#pctBox .fig{font-size:8.4rem!important;line-height:.8;min-width:0!important;padding-block:.15em .1em;margin-block:-.05em -.1em}
-#pctBox .pc{font-size:3.6rem!important}
-#leadThree{grid-column:2;grid-row:4;align-self:end;margin:0!important;border:0!important;padding:0 0 0 1.4rem!important;border-left:1px solid var(--hair)!important;grid-template-columns:1.5fr 1fr 1fr!important}
-#leadThree .fig{font-size:2.2rem!important}
-#limitChart{grid-row:5;margin-top:.8rem}
-#five{grid-row:6}
+#lead{display:grid;grid-template-columns:12.4rem minmax(0,1fr);grid-template-rows:auto auto auto auto minmax(0,1fr);align-content:start}
+#lead > .kicker{grid-area:1/1}
+#lead > .hl,#limitChart{grid-column:1/-1}
+#pctBox{grid-area:4/1;margin-top:.8rem}
+#pctBox .fig{font-size:7.6rem!important;line-height:.8;min-width:0!important;white-space:nowrap}
+#pctBox .pc{font-size:3.4rem!important}
+#pctBox.full .fig{font-size:5.6rem!important;line-height:1.086}
+#pctBox.full .pc{font-size:2.5rem!important}
+#pctBox .lbl{margin-top:.6rem}
+/* the three figures, a ruled line each: the figure, then what it is */
+#leadThree{grid-area:4/2;align-self:end;margin:0!important;border:0!important;padding:0!important;grid-template-columns:minmax(0,1fr)!important}
+#leadThree > div{display:flex;align-items:baseline;justify-content:space-between;height:2.4rem;line-height:2.4rem;border-bottom:1px solid var(--hair)}
+#leadThree .fig{font-size:1.9rem!important;line-height:inherit}
+#leadThree .lbl{margin:0;line-height:inherit}
+#limitChart{grid-row:5;margin-top:1rem}
+#five{grid-area:1/2;margin:0;text-align:right;font-size:.85rem}
 
 .vig{height:12.6rem}
 #weather .fig{font-size:5.4rem!important}
@@ -104,8 +113,8 @@ body{background-image:radial-gradient(var(--grain) .7px,transparent .8px);backgr
 #output .fig{font-size:2.2rem!important}
 
 .news{position:relative}
-.news div{display:grid;grid-template-columns:5.2rem minmax(0,1fr);height:1.4rem;line-height:calc(1.4rem - 1px);border-bottom:1px solid var(--hair);font-size:.9rem;white-space:nowrap}
-.news span{overflow:hidden;text-overflow:ellipsis}
+.news div{display:grid;grid-template-columns:4.6rem minmax(0,1fr);height:1.4rem;line-height:calc(1.4rem - 1px);border-bottom:1px solid var(--hair);font-size:.88rem;white-space:nowrap}
+.news span{white-space:pre;overflow:hidden;text-overflow:ellipsis}
 .news span:first-child{color:var(--ink2)}
 .news b{font-weight:600}
 .news .alert,.news .alert span{color:var(--claret)}
@@ -122,15 +131,25 @@ body{background-image:radial-gradient(var(--grain) .7px,transparent .8px);backgr
 .tbl{font-size:.95rem}
 .tbl .th{font-size:var(--small);height:1.4rem;padding:0}
 .tbl .tb{height:calc(var(--slotsM) * var(--rhM))}
-.tbl .row{height:var(--rhM)}
+.tbl .row{height:var(--rhM);border:0}
+/* a ledger's lines are ruled whether or not there is an entry on them */
+.tbl .tb{background:repeating-linear-gradient(transparent 0 calc(var(--rhM) - 1px),var(--hair) calc(var(--rhM) - 1px) var(--rhM))}
+.tbl .row.past{color:var(--ink2)}
+#sessT .row.past > :not(:first-child):not(.note),#sessT .row:not(.past) > .note{display:none}
+#sessT .note{grid-column:2/-1;font-size:.9rem}
+.tk{bottom:1px;height:2px}
+.tbl .row .ctx .v{width:3.2rem} .tbl .row .ctx .pc{width:3rem}
+.cb{flex:1 1 0;height:4px;align-self:center;background:var(--hair)}
+.cb i{display:block;height:4px;background:var(--ink2);transform-origin:0 0;transition:transform var(--kiln-tween)}
+.tbl .row.flag .cb i{background:var(--claret)}
 .tbl .empty{height:var(--rhM);line-height:var(--rhM);font-size:1.05rem}
 .tbl .row .bgk{font-size:max(.7rem,11px)}
 .dot{width:.6rem;height:.6rem;margin-right:.5rem}
-#sessT .th,#sessT .row{grid-template-columns:minmax(0,1fr) 5.4rem 11.6rem 5.4rem 5.4rem 9rem 4.8rem 4.2rem 4rem}
+#sessT .th,#sessT .row{grid-template-columns:minmax(0,1fr) 4.8rem 11.6rem 5rem 5.2rem 10.4rem 4.8rem 4rem 4rem}
 #sessT{font-size:1rem}
 #agT .th,#agT .row{grid-template-columns:8.6rem minmax(0,1fr) 9.4rem 5.4rem}
 #ghCols{grid-template-columns:minmax(0,1fr) 19.4rem!important;column-gap:1.6rem!important}
-#ghDeck{font-size:1.05rem!important;max-width:none!important}
+#ghDeck{font-size:.95rem!important;max-width:none!important;--lines:1!important;margin-top:.3rem!important}
 .wire{height:4.2rem;font-size:.9rem;margin-top:.4rem}
 .wire > div{grid-template-columns:10.4rem minmax(0,1fr);height:1.4rem;line-height:1.4rem}
 #machine{display:grid;grid-template-columns:minmax(0,1fr) 11.4rem 11.4rem;column-gap:1.6rem}

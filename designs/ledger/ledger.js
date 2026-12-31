@@ -436,6 +436,7 @@
     leadDeck.set(deck);
 
     pctN.set(L7.pct);
+    if (BIG) $("pctBox").classList.toggle("full", Math.round(L7.pct) >= 100);
     text($("cdown"), F.span(L7.resets_at - s.t));
     text($("cdownL"), `until reset, ${F.date(L7.resets_at)}`);
     burnN.set(L7.burn_per_h);
@@ -575,8 +576,10 @@
     // three more columns on a monitor: the model, its last hour as a line, how long in this state
     const md = cell("l dim mo"), sp = cell("mo sp"), fo = cell("dim mo"), pic = svg("svg", { "aria-hidden": "true" }, sp);
     const area = svg("path", { fill: "currentColor", opacity: 0.16 }, pic), line = svg("path", { fill: "none", stroke: "currentColor", "stroke-width": 1.5, "stroke-linejoin": "round" }, pic);
+    const cb = cell("cb mo"), cf = document.createElement("i"), nt = cell("l dim mo note");
+    cb.appendChild(cf); ctx.el.insertBefore(cb, ctx.el.firstChild);
     let drawn = null;
-    el.append(name, md, sp, st, fo, ctx.el, out.el, o15.el, ag.el);
+    el.append(name, md, sp, st, fo, ctx.el, out.el, o15.el, ag.el, nt);
     return {
       el,
       update(it) {
@@ -584,9 +587,11 @@
         const bgOn = !!it.bg && !it.more;
         if (bgk.__on !== bgOn) { bgk.__on = bgOn; bgk.style.display = bgOn ? "" : "none"; }
         if (BIG) {
-          text(md, it.model || ""); text(fo, it.since || "");
+          text(md, it.model || ""); text(fo, it.since || ""); text(nt, it.note || "");
+          el.classList.toggle("past", !!it.past);
+          tf(cf, `scaleX(${((it.ctxPct || 0) / 100).toFixed(3)})`);
           // the hour on one scale for every row; redrawn when a minute closes
-          const H = it.more ? null : it.hour, key = H ? [H.length, it.minute, it.hourMax, SP.w, SP.h, H[H.length - 1], H[0]].join() : "";
+          const H = it.hour || null, key = H ? [H.length, it.minute, it.hourMax, SP.w, SP.h, H[H.length - 1], H[0]].join() : "";
           if (key !== drawn) {
             drawn = key;
             const n = H ? H.length : 0, y = (v) => (SP.h - 1 - (v / it.hourMax) * (SP.h - 3)).toFixed(1);
@@ -595,7 +600,7 @@
             attr(line, "d", d); attr(line, "opacity", H && H.some((v) => v > 0) ? 1 : 0.45); attr(area, "d", d && `${d}L${SP.w} ${SP.h - 1}L0 ${SP.h - 1}Z`);
           }
         }
-        if (it.more) { dot.style.background = "transparent"; text(st, ""); text(pc, ""); return; }
+        if (it.more || it.past) { dot.style.background = "transparent"; el.classList.remove("flag"); text(st, ""); text(pc, ""); return; }
         dot.style.background = STATE_COL[it.state] || "var(--idle)";
         // "background" is the feed's word for a session whose work is out with its
         // agents; it did not fit the column, so the table says what it means
@@ -615,7 +620,7 @@
     return {
       el,
       update(it) {
-        el.classList.toggle("flag", it.type === "general-purpose");
+        el.classList.toggle("flag", it.type === "general-purpose" && !it.past); el.classList.toggle("past", !!it.past);
         text(ty, it.type); text(ds, it.desc); text(se, it.session); text(age, it.age);
       },
     };
@@ -655,7 +660,7 @@
       let mx = 0;
       sess.forEach((x, i) => { const h = (x.out_per_min || []).slice(0, -1); rows[i].hour = h; for (const v of h) if (v > mx) mx = v; });
       const minute = Math.floor(s.t / 60);
-      sess.forEach((x, i) => Object.assign(rows[i], { hourMax: Math.max(mx, 1), minute, model: modelName(x.model), since: x.since ? lasted(s.t - x.since) : "" }));
+      sess.forEach((x, i) => Object.assign(rows[i], { hourMax: Math.max(mx, 1), minute, model: modelName(x.model) || "–", since: x.since ? lasted(s.t - x.since) : "" }));
       text($("sparkH"), mx ? `Last hour, to ${si(mx)}` : "Last hour");
     }
     const room = slots($("sessT"), 4);
@@ -664,6 +669,17 @@
       const st = [...new Set(rest.map((x) => x.state))];
       const where = rest.every((x) => x.bg) ? " in the background" : "";
       rows.push({ key: "_more", more: true, name: `${rest.length} more${where}, ${st.length === 1 ? "all " + st[0] : st.join(" and ")}` });
+    }
+    // a monitor's table has room to spare on most days: the rows left over say who was here last
+    // (from the feed's events), so the desk is never a hole under two sessions
+    if (BIG) {
+      const seen = new Set(sess.map((x) => x.sid)), ev = s.claude.events || [];
+      for (let i = ev.length - 1; i >= 0 && rows.length < room; i--) {
+        const e = ev[i];
+        if (seen.has(e.sid) || !WHAT[e.kind]) continue;
+        seen.add(e.sid);
+        rows.push({ key: "past" + e.sid, past: true, name: e.name, note: `not open now; last seen ${at(e.t, s.t)}: ${WHAT[e.kind](e)[0]}` });
+      }
     }
     sessT.update(rows, "No sessions open");
 
@@ -682,10 +698,20 @@
       const types = [...new Set(rest.map((x) => x.type))];
       ag.push({ key: "_more", type: `${rest.length} more`, desc: types.length === 1 ? `all ${types[0]}` : types.join(", "), session: "", age: "" });
     }
+    // on a monitor the agents out are followed by the last ones back, as the rows allow
+    if (BIG) {
+      const ev = s.claude.events || [], out = new Set(ag.map((x) => x.key));
+      for (let i = ev.length - 1; i >= 0 && ag.length < field; i--) {
+        const e = ev[i], [type, ...rest] = String(e.detail || "").split(":");
+        if (e.kind !== "agent_done" || out.has(e.id || i)) continue;
+        out.add(e.id || i);
+        ag.push({ key: e.id || "back" + i, past: true, type: type || "agent", desc: rest.join(":").trim(), session: e.name, age: `back ${lasted(s.t - e.t).replace("just now", "now")}` });
+      }
+    }
     // an empty field still says something true: when the last agent came back
     const done = (s.claude.events || []).filter((e) => e.kind === "agent_done").pop();
     agT.update(ag, done ? `No agents out; the last, ${(done.detail || "").split(":")[0] || "an agent"}, came back ${F.span(s.t - done.t)} ago` : "No agents out");
-    text($("agN"), `${na} running`);
+    text($("agN"), `${na} running` + (BIG && ag.some((x) => x.past) ? "; then the last to come back" : ""));
     spawns(s);
   }
   // one printed share bar: general-purpose first, in claret, then the named agents.
@@ -704,6 +730,7 @@
     text($("spawnN"), `${tot} ${plural(tot, "agent")}`);
     const gp = A.general_purpose || {}, by = gp.by_session_today || [];
     text($("gpLine"), !tot ? "No agents spawned yet today." : !gp.today ? `None of the ${tot} were general-purpose.`
+      : BIG ? `${gp.today} of ${tot} general-purpose, ${by.length === 1 ? "from " : "most from "}${by[0] ? by[0][0] : "one session"}`
       : `${gp.today} of ${tot} were general-purpose, ${by.length === 1 ? "every one from " + by[0][0] : "most from " + (by[0] ? by[0][0] : "one session")}.`);
     const w = SB.w, draw = (vals) => {
       const T = vals.reduce((a, b) => a + b, 0) || 1, big = (v) => (v / T) * w > 120 * U;
@@ -720,8 +747,10 @@
         x += bw;
       });
       // the small tail shares the labels' line when it clears them, else drops below
-      const ts = tail.join(", ");
-      g += `<text x="${w}" y="${S(end + 16 < w - est(ts) ? 25 : 38)}" text-anchor="end" font-size="${FS}" fill="var(--ink2)">${ts}</text>`;
+      let ts = tail.join(", ");
+      // on a monitor they share one line whatever it takes: the smallest are counted, not named
+      if (BIG) for (let k = tail.length - 1; k > 0 && est(ts) > w - (end ? end + 16 : 0); k--) ts = `${tail.slice(0, k).join(", ")}, ${tail.length - k} more`;
+      g += `<text x="${w}" y="${S(BIG || end + 16 < w - est(ts) ? 25 : 38)}" text-anchor="end" font-size="${FS}" fill="var(--ink2)">${ts}</text>`;
       SB.el.innerHTML = g;
     };
     const vals = items.map((i) => i[1]);
@@ -1042,6 +1071,8 @@
         b.style.transformOrigin = "50% 100%";
         return b;
       });
+      // the taller bars of a monitor reach its note, so there it is printed over them
+      if (BIG) box.appendChild(DY.avgL);
       DY.todayL = sprite(box, -S(160), -S(12), S(160), S(16), `<text x="0" y="0" text-anchor="end" font-size="${FS}" font-weight="600" fill="var(--claret)" ${halo}></text>`);
       DY.bestL = sprite(box, -S(80), -S(12), S(160), S(16), `<text x="0" y="0" text-anchor="middle" font-size="${FS}" fill="var(--ink)" ${halo}></text>`);
       DY.todayN = num(DY.todayL.firstChild, (v) => si(v) + " today");
@@ -1396,14 +1427,15 @@
   // ======================================================================
   // Rows are made once, in the number their box holds, and written in place.
   const NEWS = { key: null, rows: [], n: 7 };
+  const at = (t, now) => (sameDay(t, now) ? F.clock(t) : `${local(t).toLocaleDateString("en-US", { weekday: "short" })} ${hourLbl(local(t).getHours())}`);
   const WHAT = {
     done: (e) => [e.n > 1 ? `${word(e.n)} turns finished` : "a turn finished"],
-    fail: (e) => ["the turn failed" + (e.detail ? `: ${e.detail}` : ""), 1],
+    fail: (e) => ["a turn failed" + (e.detail ? `: ${e.detail}` : ""), 1],
     ask: (e) => { const d = /^perm\S*\s+(\S+)/.exec(e.detail || ""); return [d ? `asked to use ${d[1]}` : "asked you a question", 1]; },
     remind: (e) => { const d = /\d+/.exec(e.detail || ""); return [d && +d[0] > 1 ? `reminded you, ${d[0]} times now` : "reminded you"]; },
     answered: (e) => { const d = /after\s+(\d+)\s*s/.exec(e.detail || ""); return [d ? `you answered after ${F.span(+d[1])}` : "you answered"]; },
-    agent_start: (e) => [`sent out ${String(e.detail || "an agent").replace(":", ",")}`],
-    agent_done: (e) => [`${String(e.detail || "an agent").replace(":", " is back,")}`],
+    agent_start: (e) => [String(e.detail || "an agent").replace(/^([^:]+)(:|$)/, "$1 out$2")],
+    agent_done: (e) => [String(e.detail || "an agent").replace(/^([^:]+)(:|$)/, "$1 back$2")],
   };
   function news(s) {
     const ev = s.claude.events || [], today = isoDay(s.t);
@@ -1420,11 +1452,11 @@
     const list = ev.slice(-NEWS.n).reverse();
     NEWS.rows.forEach((r, i) => {
       const e = list[i], [w, hot] = e ? (WHAT[e.kind] || (() => [e.kind]))(e) : [""];
-      text(r.at, e ? (sameDay(e.t, s.t) ? "" : local(e.t).toLocaleDateString("en-US", { weekday: "short" }) + " ") + F.clock(e.t) : i ? "" : "Nothing yet");
-      text(r.who, e ? e.name : ""); const v = e ? ", " + w : ""; if (r.t.data !== v) r.t.data = v;
+      text(r.at, e ? at(e.t, s.t) : i ? "" : "Nothing yet");
+      text(r.who, e ? e.name : ""); const v = e ? "  " + w : ""; if (r.t.data !== v) r.t.data = v;
       r.row.classList.toggle("alert", !!hot);
     });
-    text($("newsN"), ev.length > 1 ? `newest first, since ${sameDay(ev[0].t, s.t) ? "" : dayShort(ev[0].t) + ", "}${F.clock(ev[0].t)}` : "");
+    text($("newsN"), ev.length > 1 ? `newest first` : "");
   }
   // a ruled list: a label and its figure, a row each, made once
   function ruled(box, n) {
@@ -1549,11 +1581,11 @@
     // how deep each chart is, and where its base line stands: on a monitor in rem (its depth is
     // what the page leaves it), on the MacBook in points
     const deep = (el, big, pt) => { const h = BIG ? rem(big) : pt; return [fit(el, h), h]; };
-    [LC.w, LC.h] = deep(LC.el, 10, 146); [SB.w] = deep(SB.el, 2.6, 40);
+    [LC.w, LC.h] = deep(LC.el, 10, 146); [SB.w] = deep(SB.el, 1.8, 40);
     [OC.w, OC.h] = deep(OC.el, 8.6, 112); OC.base = OC.h - S(18); OC.amp = OC.base - S(8);
-    { const [w, h] = deep(DY.el, 13.8, 112); DY.w = w; DY.base = h - S(30); DY.amp = DY.base - S(12); }
-    { const [w, h] = deep(MX.el, 10.6, 118); MX.w = w; MX.ch = BIG ? Math.floor((h - S(32)) / 7) : 12.2; }
-    { const [w, h] = deep(MI.el, 10.6, 118); MI.w = w; MI.n = BIG ? 7 : 6; MI.rh = BIG ? Math.floor((h - S(20)) / 7) : 16.5; }
+    { const [w, h] = deep(DY.el, 14.2, 112); DY.w = w; DY.base = h - S(30); DY.amp = DY.base - S(12); }
+    { const [w, h] = deep(MX.el, 10, 118); MX.w = w; MX.ch = BIG ? Math.floor((h - S(32)) / 7) : 12.2; }
+    { const [w, h] = deep(MI.el, 10, 118); MI.w = w; MI.n = BIG ? 7 : 6; MI.rh = BIG ? Math.floor((h - S(20)) / 7) : 16.5; }
     [MB.w] = deep(MB.el, 1.9, 30);
     { const [w, h] = deep(CR.el, 4.4, 52); CR.w = w; CR.base = h - S(16); }
     // every width the update path needs is read here, never between writes
