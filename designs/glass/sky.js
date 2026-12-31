@@ -36,7 +36,7 @@
   function dims() {
     const w = innerWidth || 1512, h = innerHeight || 982;
     Z = h / H; W = w / Z;
-    HORIZON = BIG() ? 946 : 868; TOWN_TOP = HORIZON - 308;
+    HORIZON = BIG() ? 950 : 868; TOWN_TOP = HORIZON - 308;
     DPR = Math.min(2, window.devicePixelRatio || 1); DX = DPR * Z;
     TILE = Math.round((504 * W) / 1512); TW = W; SCALE = W / TILE;
   }
@@ -640,7 +640,9 @@
         const x0 = r() * cw, y0 = r() * T, a = P.a[li] * (0.6 + r() * 0.4);
         const len = snow ? 0 : P.len[li] * (0.7 + r() * 0.6);
         for (let y = y0 - T; y < ch + T; y += T) {
-          const xx = x0 + ((y - y0) / T) * slant * T;
+          // (on a monitor, wrapped round the sheet: its open window shows the wedge that a slant
+          // leaves bare on the windward side. The sheet's own width is no part of the loop.)
+          const x1 = x0 + ((y - y0) / T) * slant * T, xx = BIG() ? ((x1 % cw) + cw) % cw : x1;
           if (snow) {
             x.globalAlpha = a; const s = P.len[li] * (0.7 + r() * 0.6) * 2;
             x.drawImage(flake, xx - s, y - s, s * 2, s * 2);

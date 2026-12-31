@@ -25,9 +25,9 @@
   padding: 0 calc(12 * var(--u)) 0 calc(68 * var(--u));
   grid-template-columns: calc(642 * var(--u)) minmax(0, 1fr) calc(698 * var(--u)); }
 .wing.left { height: auto; grid-template-rows: calc(268 * var(--u)) calc(94 * var(--u)) calc(352 * var(--u)) minmax(0, 1fr); transition: none; }
-.wing.right { grid-template-rows: calc(304 * var(--u)) calc(220 * var(--u)) calc(130 * var(--u)) calc(372 * var(--u)); }
+.wing.right { grid-template-rows: calc(300 * var(--u)) calc(220 * var(--u)) calc(134 * var(--u)) calc(372 * var(--u)); }
 .p-focus .wing.left { grid-template-rows: calc(268 * var(--u)) calc(94 * var(--u)); }
-.p-week .wing.right { grid-template-rows: calc(304 * var(--u)) calc(360 * var(--u)) calc(372 * var(--u)); }
+.p-week .wing.right { grid-template-rows: calc(300 * var(--u)) calc(364 * var(--u)) calc(372 * var(--u)); }
 /* grid lines, bars and rules take whole pixels; curves keep their smoothing */
 .glass line, .glass rect { shape-rendering: crispEdges; }
 #github rect { shape-rendering: auto; }   /* (rounded cells, already on whole pixels) */
@@ -38,20 +38,20 @@
 .window, #activity { justify-self: center; width: min(100%, calc(480 * var(--u))); }
 .clock { top: calc(56 * var(--u)); font-size: calc(156 * var(--u)); }
 .clock span { font-size: calc(34 * var(--u)); }
-.slip { top: calc(206 * var(--u)); height: calc(66 * var(--u)); padding-top: calc(10 * var(--u)); }
+.slip { top: calc(204 * var(--u)); height: calc(66 * var(--u)); padding-top: calc(10 * var(--u)); }
 .date { font-size: calc(21 * var(--u)); }
 .period { margin-top: calc(7 * var(--u)); }
-.wx { top: calc(296 * var(--u)); }
-.wx .temp { font-size: calc(108 * var(--u)); }
-.wx .plate { margin-top: calc(20 * var(--u)); padding: calc(13 * var(--u)) calc(16 * var(--u)) calc(14 * var(--u)); }
+.wx { top: calc(290 * var(--u)); }
+.wx .temp { font-size: calc(102 * var(--u)); }
+.wx .plate { margin-top: calc(14 * var(--u)); padding: calc(13 * var(--u)) calc(16 * var(--u)) calc(14 * var(--u)); }
 .wx .cond { font-size: calc(20 * var(--u)); }
 .wx dl { grid-template-columns: 1.1fr 1.2fr 1fr; gap: calc(10 * var(--u)) calc(10 * var(--u)); }
 .wx dt { font-size: calc(12 * var(--u)); }
 .wx dd { font-size: calc(19 * var(--u)); }
 .wx dd small { font-size: calc(12.5 * var(--u)); }
-.figcard.c { top: calc(48 * var(--u)); height: calc(150 * var(--u)); }
-.figcard.t { top: calc(284 * var(--u)); height: calc(116 * var(--u)); }
-#activity { margin-top: calc(600 * var(--u)); height: calc(290 * var(--u)); }
+.figcard.c { top: calc(48 * var(--u)); height: calc(146 * var(--u)); }
+.figcard.t { top: calc(280 * var(--u)); height: calc(104 * var(--u)); }
+#activity { margin-top: calc(583 * var(--u)); height: calc(290 * var(--u)); }
 .erow { height: var(--rh); }
 
 /* ---------- the week ---------- */
@@ -118,4 +118,7 @@
 /* the commits' key stands in columns, two lines of three */
 #github .legend { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: calc(3 * var(--u)) calc(14 * var(--u)); }
 #github .legend span { overflow: hidden; text-overflow: ellipsis; }
+#github .hero { font-size: calc(44 * var(--u)); }
+.latest { margin-top: calc(8 * var(--u)); padding-top: calc(8 * var(--u)); }
+#io .hd.tight { margin-bottom: calc(3 * var(--u)); }
 .proc { height: calc(30 * var(--u)); font-size: calc(13.5 * var(--u)); }

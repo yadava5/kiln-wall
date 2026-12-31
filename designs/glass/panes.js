@@ -939,7 +939,7 @@
 
   /* ---- output tokens: the hour, and the fortnight ---- */
   function mountTokens() {
-    const root = $("tokens"), TW = BIG ? 440 : 348, TH = BIG ? 138 : 118, BW = BIG ? 208 : 186, BH = TH;
+    const root = $("tokens"), TW = BIG ? 440 : 348, TH = BIG ? 127 : 118, BW = BIG ? 208 : 186, BH = TH;
     root.innerHTML = `<div class="hd"><h2>Output tokens</h2><span class="aside" data-r="aside"></span></div>
       <div class="tokhero"><div class="hero num">${slot("hv")}<small><span class="u1" data-r="hu"></span>per min at <span data-r="hat"></span></small></div>
         <div class="k" data-r="fill"></div></div>
@@ -1215,7 +1215,7 @@
         <div class="k rw"><span>read</span>${slot("rd")}<span data-r="rdu"></span><span>write</span>${slot("wr")}<span data-r="wru"></span></div></div>
       <div><div class="hd tight"><h2>Battery</h2></div>
         <div class="mid num"><span data-r="bp"></span><small>%</small></div>
-        <svg ${dim(76, 20, `margin:${pt(8)} 0 ${pt(6)}`)}><rect x="0.5" y="0.5" width="68" height="19" rx="5.5" fill="none" class="s-ink" opacity="0.4"/><rect x="71" y="6.5" width="3" height="7" rx="1.5" class="f-ink" opacity="0.4"/><rect x="3" y="3" width="63" height="14" rx="3.5" class="batt-fill" data-r="bf"/></svg>
+        <svg ${dim(76, 20, `margin:${pt(BIG ? 6 : 8)} 0 ${pt(BIG ? 3 : 6)}`)}><rect x="0.5" y="0.5" width="68" height="19" rx="5.5" fill="none" class="s-ink" opacity="0.4"/><rect x="71" y="6.5" width="3" height="7" rx="1.5" class="f-ink" opacity="0.4"/><rect x="3" y="3" width="63" height="14" rx="3.5" class="batt-fill" data-r="bf"/></svg>
         <div class="k" data-r="bs"></div></div>
     </div>`;
     const R = refs(root);

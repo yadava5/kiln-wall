@@ -11,7 +11,7 @@
 //           24 h), as steps with no invented slope, and the unread rise must be drawn apart.
 //   reset   the same week with a usage reset 20 h ago (resets_at does not change). The curve must
 //           hold to it and start again from 0, with no line down.
-// --size runs it on another page, 2560x1440 for the monitor layouts (there the ledger draws the
+// --size runs it on another page, 2560x1440 for the monitor layouts (there the ledger and glass draw the
 // whole week too, not the last 24 h).
 // --shots writes a picture of every design in both cases. --designs tests another designs folder
 // (an older checkout, to see it fail). playwright-core: $PLAYWRIGHT_CORE or the repo's.
@@ -62,7 +62,10 @@ const WEEK = {
   patchbay: '#wkChart path[stroke-width="1.5"][stroke-linejoin="round"]',
 };
 const DAY24 = { glass: 'svg[data-r="hist"] path.s-claude', ledger: '#limitChart path[stroke="var(--claret)"]' };
-if (MONITOR) { delete DAY24.ledger; WEEK.ledger = "#limitChart path.used"; }
+if (MONITOR) {
+  delete DAY24.ledger; WEEK.ledger = "#limitChart path.used";
+  delete DAY24.glass; WEEK.glass = 'svg[data-r="hist"] path.used';
+}
 
 // an SVG path (M L H V C, absolute) as subpaths of [x, y]; a curve counts as its end point
 function subpaths(d) {
