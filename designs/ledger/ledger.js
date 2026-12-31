@@ -327,7 +327,7 @@
     // sends it to press (index.html). Three rows beside the head, each cut to the room the
     // ear has (EAR.room, read in measure()).
     // (a monitor's ear gives the second row two lines: a question is worth reading there)
-    const sess = s.claude.sessions || [], ear = $("ear"), room = EAR.room, roomB = BIG ? 2 * room - 8 : room, aw = s.analytics && s.analytics.ask_wait;
+    const sess = s.claude.sessions || [], ear = $("ear"), room = EAR.room, roomB = BIG ? 2 * room - 4 : room, aw = s.analytics && s.analytics.ask_wait;
     const since = (x) => x.since || s.t, bySince = (a, b) => since(a) - since(b);
     const waiting = sess.filter((x) => x.state === "waiting").sort(bySince), failed = sess.filter((x) => x.state === "failed").sort(bySince);
     const cut = (str, n, close) => (str.length <= n ? str : str.slice(0, n - 1 - close.length).trimEnd() + "…" + close);
