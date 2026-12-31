@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 // resize_test.mjs: a page whose size changes while it runs is the page of its new size.
 //
-//   node tests/resize_test.mjs [--only ledger,glass] [--out <dir>]
+//   node tests/resize_test.mjs [--only ledger,glass,bento] [--out <dir>]
 //
 // A display comes or goes, or takes another resolution, and the wallpaper's page changes size,
 // shape and scale under a running design. It has to lay itself out anew at once, with nothing
 // left from before. Each design with a second layout (Kiln.size) is fed the synthetic fixture at
-// one size (one line of it) and resized; a fresh page of the new size is fed the same lines; the two pictures have
-// to be the same, pixel for pixel, with time frozen (designs/_shared/dev/frozen.mjs).
+// one size (one line of it) and resized; a fresh page of the new size is fed the same line; the
+// two pictures have to be the same, pixel for pixel, with time frozen
+// (designs/_shared/dev/frozen.mjs).
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";

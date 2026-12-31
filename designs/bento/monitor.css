@@ -75,7 +75,7 @@
 /* who waits: the strip is as wide as the tile, the question has two lines */
 #B .title { font-size: calc(33 * var(--u)); }
 #B .face { top: calc(32 * var(--u)) !important; gap: calc(24 * var(--u)); }
-#B .face .sub { font-size: calc(17 * var(--u)); }
+#B .face .sub { font-size: calc(17 * var(--u)); text-wrap: balance; }
 #B .wash { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--amber) 40%, transparent); }
 
 /* the window: its figures under the pill, the sill as wide as before */
@@ -95,6 +95,8 @@
 /* sessions and agents */
 #ss-lab { font-size: calc(18 * var(--u)) !important; }
 #ss-how { font-size: calc(13.5 * var(--u)); }
+#ss-bg { white-space: nowrap; }
+.r-idle { white-space: nowrap; }
 .ss-ev > .ev { height: calc(26 * var(--u)); font-size: calc(13.5 * var(--u)); }
 .ss-ev .ev .ring { box-shadow: inset 0 0 0 2px var(--st); }
 
@@ -102,6 +104,9 @@
 #H .h3 { font-size: calc(60 * var(--u)); }
 #H .sub { font-size: calc(13 * var(--u)); white-space: nowrap; }
 #gh-legend { font-size: calc(12 * var(--u)); gap: calc(9 * var(--u)) !important; }
+/* no GitHub yet: the figures are dashes and the sentences round them go */
+.none .sub, .none #gh-legend, #H.none .t:last-child { visibility: hidden; }
+#H.none::after { content: "GitHub has not reported yet"; position: absolute; right: calc(21 * var(--u)); top: calc(18 * var(--u)); font: 600 calc(15 * var(--u))/1.2 var(--text); color: var(--ink-2); }
 #I .h4 { font-size: calc(64 * var(--u)); }
 #P .h4 { font-size: calc(50 * var(--u)); }
 #P .k { font-size: max(calc(12 * var(--u)), 12px); white-space: nowrap; }
@@ -111,7 +116,7 @@
 .tile.sm > * { margin-top: 0 !important; }
 .core { width: calc(10 * var(--u)); height: calc(58 * var(--u)); }
 #W .spk { width: calc(132 * var(--u)) !important; height: calc(48 * var(--u)) !important; }
-#G .spk { width: calc(189 * var(--u)) !important; height: calc(78 * var(--u)) !important; }
+#G .spk { width: calc(189 * var(--u)) !important; height: calc(108 * var(--u)) !important; }
 #Z .row svg { width: calc(108 * var(--u)); height: calc(43 * var(--u)); }
 .proc { margin-top: calc(9 * var(--u)); }
 .proc .mn { font-size: calc(17 * var(--u)); }

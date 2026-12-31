@@ -235,6 +235,7 @@
     svg("line", { x1: pl, x2: W, y1: y(0), y2: y(0), class: "ln-grid0" }, g);
     const halo = svg("circle", { r: 8, style: "fill:var(--burn-2)", opacity: 0.25 }, g);
     const head = svg("circle", { r: 4, style: "fill:var(--head)" }, g);
+    if (BIG) attr(head, "cx", -99), attr(halo, "cx", -99);   // no reading yet is no point on the chart
     return {
       x, y, days, close, closeT, fcL, fcT, resetT, pace, paceT, used, gap, cut, halo, head,
       pct: num($("wk-pct")),
@@ -246,7 +247,14 @@
 
   function weekly(s) {
     const L = s.claude.limits || {}, sd = L.seven_day || {}, t = s.t;
-    if (!sd.resets_at) return;
+    if (!sd.resets_at) {
+      if (BIG && wk.headPct == null) {   // no reading yet: a dash in every place, not a bare "%"
+        wk.pct.set(null); wk.burn.set(null);
+        for (const id of ["wk-reset", "wk-left", "wk-fc"]) htm($(id), "–");
+        txt($("wk-fc-k"), "the limit has not been read yet");
+      }
+      return;
+    }
     const reset = sd.resets_at, start = reset - WEEK, el_s = t - start;
     wk.pct.set(sd.pct);
     txt($("wk-reset"), fmt.day(reset) + ", " + fmt.hm(reset));
@@ -771,7 +779,7 @@
     row.style.cssText = `grid-template-columns:minmax(0,1fr) ${u(50)};grid-template-rows:auto auto;gap:${u(2)} ${u(8)};padding:${u(6)} 0`;
     row.innerHTML = `<div class="nm sm"><span class="dot r-dot" style="margin-right:${u(7)}"></span><span class="r-type"></span></div>
       <div class="mn r-age" style="font-size:${u(17)}"></div>
-      <div style="grid-column:1/3;display:grid;grid-template-columns:minmax(0,1fr) ${u(84)};gap:${u(8)}"><div class="k ell r-desc"></div><div class="k r-idle" style="text-align:right"></div></div>`;
+      <div style="grid-column:1/3;display:grid;grid-template-columns:minmax(0,1fr) ${u(BIG ? 98 : 84)};gap:${u(8)}"><div class="k ell r-desc"></div><div class="k r-idle" style="text-align:right"></div></div>`;
     const q = (c) => row.querySelector("." + c);
     return { row, y: null, gone: false, dot: q("r-dot"), type: q("r-type"), age: q("r-age"), desc: q("r-desc"), idle: q("r-idle") };
   }
@@ -985,7 +993,7 @@
     if (CFG.layout === "machine") machineExtra(s);
   }
   const makeGpu = () => {
-    const [W, H] = BIG ? [189, 78] : [194, 52], g = sheet("gpu-svg", W, H), grp = svg("g", {}, g);
+    const [W, H] = BIG ? [189, 108] : [194, 52], g = sheet("gpu-svg", W, H), grp = svg("g", {}, g);
     return { W, H, box: g, grp, area: svg("path", { fill: "url(#g-cyan-fill)" }, grp), line: svg("path", { fill: "none", style: "stroke:var(--cyan)", "stroke-width": 1.5 }, grp), T0: null };
   };
   let gpuSpark = makeGpu();
@@ -1034,7 +1042,12 @@
   const dOf = (ds) => new Date(ds + "T12:00:00");
   function github(s) {
     const G = s.github, t = s.t;
-    if (!G || !G.days || !G.days.length) return;
+    const none = !G || !G.days || !G.days.length;
+    if (BIG) for (const id of ["H", "I"]) $(id).classList.toggle("none", none);
+    if (none) {
+      if (BIG) for (const n of [gh.total, gh.today, gh.week, gh.streak]) n.set(null);
+      return;
+    }
     // the runtime keeps one github object until a line carries a new one: the calendar side is
     // rebuilt only then, while the newest event's age below ticks on every line
     if (G !== gh.G) { gh.G = G; calendar(G); }
@@ -1125,7 +1138,8 @@
     // value labels carry a halo: today's often sits over yesterday's taller bar
     return { g, W, H, pl, grid, bars: [], labels: [], max: null, peakT: svg("text", { "text-anchor": "middle", class: "axis halo" }, g),
       todayT: svg("text", { x: W, "text-anchor": "end", class: "axis hi halo" }, g), todayL: svg("text", { x: W, y: H + 14, "text-anchor": "end", class: "axis hi" }, g),
-      total: unum($("fn-total"), $("fn-total-u"), (v) => fmt.parts(v)) };
+      // (on a monitor "23.0", so the unit and the words after it stay put)
+      total: unum($("fn-total"), $("fn-total-u"), (v) => (BIG && v >= 1e6 && v < 1e9 ? [(v / 1e6).toFixed(1), "M"] : fmt.parts(v))) };
   };
   let fn = makeDays();
   function fortnight(s) {

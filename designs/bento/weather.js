@@ -11,7 +11,7 @@
   // The scene is composed in its own points: W x H of them, page points on the MacBook. On a
   // monitor (Kiln.size) a page px is worth less, so a point is Z of them (bento.js K), and only
   // what is put on the page is multiplied by it.
-  let root, W, H, HZ, DPR, Z = 1, L = {}, P = null, stopLoop = null;
+  let root, W, H, HZ, DPR, BIG = false, Z = 1, L = {}, P = null, stopLoop = null;
   const keys = {};
   const T = 128; // precipitation tile, CSS px
 
@@ -39,13 +39,17 @@
   // per-tick layout read); a new size clears every texture so the next line repaints it.
   // The horizon sits just above the sill (index.html, the card that carries the words), so the
   // trees and the town stand on its top edge and the ground runs on behind it.
+  const horizon = () => {
+    const sill = document.querySelector("#C .sill"), foot = sill ? sill.offsetTop / Z : 0;
+    return foot > H * 0.4 ? (Z === 1 ? foot : Math.round(foot)) + 6 : Math.round(H * 0.823);
+  };
   function measure() {
-    Z = Kiln.size === "monitor" ? Math.min(innerWidth / 1920, innerHeight / 1080) : 1;
+    BIG = Kiln.size === "monitor";
+    Z = BIG ? Math.min(innerWidth / 1920, innerHeight / 1080) : 1;
     boxW = Math.round(root.clientWidth); boxH = Math.round(root.clientHeight);
     W = Math.round(boxW / Z) || 472;
     H = Math.round(boxH / Z) || 260;
-    const sill = document.querySelector("#C .sill"), foot = sill ? sill.offsetTop / Z : 0;
-    HZ = foot > H * 0.4 ? (Z === 1 ? foot : Math.round(foot)) + 6 : Math.round(H * 0.823);
+    HZ = horizon();
     DPR = Math.min(2, window.devicePixelRatio || 1);
     for (const k in keys) delete keys[k];
     if (L.flashRim) {
@@ -63,11 +67,17 @@
   function init() {
     root = document.getElementById("wx");
     measure();
-    new ResizeObserver(() => {
+    // (the first measure finds the sill still empty, so lower than it will stand: on a monitor,
+    // where more of the town shows, it is measured again when its words are in and set)
+    const seen = new ResizeObserver(() => {
+      if (BIG && horizon() !== HZ) return refit();
       const w = Math.round(root.clientWidth), h = Math.round(root.clientHeight);
       if (w === boxW && h === boxH) return;
       refit();
-    }).observe(root);
+    });
+    seen.observe(root);
+    const sill = document.querySelector("#C .sill");
+    if (sill) seen.observe(sill);
     Kiln.onSize(refit);
     // back to front: sky, far and near clouds, the lightning in the deck, land, fog,
     // precipitation far and near, the glass with its beads, running drops, the rim flash
@@ -245,7 +255,7 @@
     // street lamps at night, with their reflections when the road is wet
     if (!day) {
       const rl = rng(9);
-      for (let lx = 30; lx < W; lx += 95 + rl() * 30) {
+      for (let lx = 30; lx < W - (BIG ? 34 : 0); lx += 95 + rl() * 30) {   // (none half behind the sill's end)
         if (p.wet) {
           const g = x.createLinearGradient(0, hz + 10, 0, H);
           g.addColorStop(0, "rgba(255,196,122,0.4)"); g.addColorStop(1, "rgba(255,196,122,0)");
@@ -348,7 +358,7 @@
       if (w._day == null && w.sunrise && w.sunset && w.sunset > w.sunrise) f = clamp((t - w.sunrise) / (w.sunset - w.sunrise), 0, 1);
       alt = Math.sin(Math.PI * f) * 35;
       // its arc keeps to the band between the figures' foot and the horizon, clear of the type
-      sun = { sx: W * (0.12 + 0.76 * f), sy: HZ - 14 - (alt / 35) * (HZ - 14 - H * (Z === 1 && Kiln.size !== "monitor" ? 0.44 : 0.56)) };
+      sun = { sx: W * (0.12 + 0.76 * f), sy: HZ - 14 - (alt / 35) * (HZ - 14 - H * (BIG ? 0.56 : 0.44)) };
     }
     // the wind: km/h -> px/s; it blows from wind_dir, so a westerly carries the clouds right
     const wk = w && w.wind_kmh != null ? w.wind_kmh : 8, dir = ((w && w.wind_dir) || 250) * Math.PI / 180;
