@@ -87,7 +87,12 @@ jobs:
         run: npm run errcount -- --size 2560x1440
       # The weekly limit's curve, read back from the page: the whole week, unread rises, a reset.
       - name: the week's curve in every design
-        run: node tests/week_curve_test.mjs
+        run: |
+          node tests/week_curve_test.mjs
+          node tests/week_curve_test.mjs --size 2560x1440
+      # A display that comes or goes: a page that is resized is the page a fresh one draws.
+      - name: a page that changes size
+        run: node tests/resize_test.mjs
       # Negative control: errcount must fail on a design that throws.
       - name: errcount rejects a broken design
         run: |

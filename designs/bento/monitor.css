@@ -1,0 +1,126 @@
+/* monitor.css: Bento Keynote on a monitor, 16:10 or wider and at least 1800 px across (the same
+   condition as Kiln.size "monitor"; index.html loads this sheet with it).
+
+   On the MacBook the board is a twelve-column grid. A 16:9 screen is a third wider for its depth,
+   so stretching that grid only lengthens the tiles. Here the board stands in three columns, each
+   dealt its own rows: the window hangs in the middle with every session under it, the week and
+   its tokens stand on the left, what waits on you, the agents and the machine on the right.
+
+   Measure. The board is composed on 1920 x 1080 units (--u): one px at 1920x1080, 1 1/3 at
+   2560x1440, 2 at 3840x2160. index.html already counts every length in it; what stands here is
+   what the monitor composes differently. Every tile's place and size is a multiple of three
+   units, so at all three its edges land on whole pixels (the window's canvases must).
+   A page of another shape (21:9, 16:10) shows the same board in its middle, on more stage.
+   Type. Text of 12 to 14 pt is 16 to 19 px at 2560x1440, chart labels 15, and nothing is under
+   12 px even at 1920x1080. The week's figure, the count that waits, the clock and the
+   temperature are a quarter to a half larger again.
+   Top edge. The middle 300 x 70 px are sky: a display without a notch is where a menu-bar
+   island hangs its pill. The window's figures stand under it. */
+:root { --u: min(100vw / 1920, 100vh / 1080); }
+
+/* one line per tile: x, y, width, height */
+.bento { display: block; right: auto; bottom: auto; left: calc(50vw - 891 * var(--u)); top: calc((100vh - 1056 * var(--u)) / 2);
+  width: calc(1839 * var(--u)); height: calc(1056 * var(--u)); }
+.tile { position: absolute; left: calc(var(--x) * var(--u)); top: calc(var(--y) * var(--u)); width: calc(var(--w) * var(--u)); height: calc(var(--h) * var(--u));
+  padding: calc(18 * var(--u)) calc(21 * var(--u)); }
+.tile.sm { padding: calc(15 * var(--u)) calc(18 * var(--u)); }
+#A { --x: 0;    --y: 0;   --w: 603; --h: 483; }
+#E { --x: 0;    --y: 492; --w: 363; --h: 312; }
+#P { --x: 372;  --y: 492; --w: 231; --h: 312; }
+#H { --x: 0;    --y: 813; --w: 603; --h: 243; }
+#C { --x: 612;  --y: 0;   --w: 558; --h: 393; }
+#D { --x: 612;  --y: 402; --w: 558; --h: 654; }
+#B { --x: 1179; --y: 0;   --w: 660; --h: 285; }
+#F { --x: 1179; --y: 294; --w: 327; --h: 465; }
+#I { --x: 1179; --y: 768; --w: 327; --h: 288; }
+#U { --x: 1515; --y: 294; --w: 324; --h: 144; }
+#V { --x: 1515; --y: 447; --w: 324; --h: 147; }
+#W { --x: 1515; --y: 603; --w: 324; --h: 144; }
+#Y { --x: 1515; --y: 756; --w: 324; --h: 147; }
+#Z { --x: 1515; --y: 912; --w: 324; --h: 144; }
+/* presets: the calendar first; GPU and the top processes for 14 days and the agents; four tiles */
+#G { --x: 372;  --y: 492; --w: 231; --h: 312; }
+#T { --x: 1179; --y: 294; --w: 327; --h: 465; }
+:root[data-layout="github"] #H { --y: 0; }
+:root[data-layout="github"] #A { --y: 252; }
+:root[data-layout="github"] :is(#E, #P) { --y: 744; }
+:root[data-layout="focus"] #A { --y: 285; }
+:root[data-layout="focus"] #B { --y: 384; }
+:root[data-layout="focus"] :is(#A, #B, #D) { display: block; }
+:root[data-layout="focus"] :is(#A, #B, #D) > .zoom { zoom: 1; width: auto; }
+
+/* ---------- type: the figures read from across the desk ---------- */
+.t { font-size: calc(15 * var(--u)); }
+.sub { font-size: calc(14 * var(--u)); }
+.k { font-size: calc(12.5 * var(--u)); }
+.nm.sm { font-size: calc(15 * var(--u)); }
+.mn { font-size: calc(21 * var(--u)); }
+.mn small { font-size: max(calc(11 * var(--u)), 12px); }
+.bgk { font-size: max(calc(10 * var(--u)), 12px); }
+.pill { font-size: calc(12.5 * var(--u)); }
+.fact .n { font-size: calc(32 * var(--u)); }
+.fact .n small { font-size: calc(13.5 * var(--u)); }
+.h0 { font-size: calc(216 * var(--u)); margin-left: calc(-8 * var(--u)); }
+.h1 { font-size: calc(148 * var(--u)); }
+.h2 { font-size: calc(84 * var(--u)); }
+.h3 { font-size: calc(72 * var(--u)); }
+.h4 { font-size: calc(56 * var(--u)); }
+
+/* the week */
+.sub.lead { font-size: calc(25 * var(--u)); }
+.sub.lead + .sub { font-size: calc(17 * var(--u)); }
+#wk-svg { margin-top: calc(12 * var(--u)) !important; }
+#wk-svg + .facts { margin-top: calc(10 * var(--u)) !important; }
+
+/* who waits: the strip is as wide as the tile, the question has two lines */
+#B .title { font-size: calc(33 * var(--u)); }
+#B .face { top: calc(32 * var(--u)) !important; gap: calc(24 * var(--u)); }
+#B .face .sub { font-size: calc(17 * var(--u)); text-wrap: balance; }
+#B .wash { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--amber) 40%, transparent); }
+
+/* the window: its figures under the pill, the sill as wide as before */
+#C { padding: 0; }
+#C .over { padding: calc(87 * var(--u)) calc(24 * var(--u)) calc(9 * var(--u)); }
+#C .h2 { font-size: calc(110 * var(--u)); }
+#wx-ampm { font-size: calc(38 * var(--u)); }
+#C .sill { padding: calc(11 * var(--u)) calc(15 * var(--u)) calc(12 * var(--u)); }
+#C .sill-hd { font-size: calc(16 * var(--u)); }
+.wxrow div { font-size: calc(13 * var(--u)); }
+.wxrow b { font-size: calc(22 * var(--u)); }
+/* the period reads from a corner of the window, on a chip of the tiles' own */
+#period { left: calc(50vw - 267 * var(--u)); right: auto; top: calc((100vh - 1032 * var(--u)) / 2); z-index: 1; font-size: max(calc(11.5 * var(--u)), 12px);
+  background: var(--tile-hi); box-shadow: inset 0 0 0 1px var(--hair); }
+#period .hl { z-index: 0; }
+
+/* sessions and agents */
+#ss-lab { font-size: calc(18 * var(--u)) !important; }
+#ss-how { font-size: calc(13.5 * var(--u)); }
+#ss-bg { white-space: nowrap; }
+.r-idle { white-space: nowrap; }
+.ss-ev > .ev { height: calc(26 * var(--u)); font-size: calc(13.5 * var(--u)); }
+.ss-ev .ev .ring { box-shadow: inset 0 0 0 2px var(--st); }
+
+/* the calendar's line of words is one line high at any count */
+#H .h3 { font-size: calc(60 * var(--u)); }
+#H .sub { font-size: calc(13 * var(--u)); white-space: nowrap; }
+#gh-legend { font-size: calc(12 * var(--u)); gap: calc(9 * var(--u)) !important; }
+/* no GitHub yet: the figures are dashes and the sentences round them go */
+.none .sub, .none #gh-legend, #H.none .t:last-child { visibility: hidden; }
+#H.none::after { content: "GitHub has not reported yet"; position: absolute; right: calc(21 * var(--u)); top: calc(18 * var(--u)); font: 600 calc(15 * var(--u))/1.2 var(--text); color: var(--ink-2); }
+#I .h4 { font-size: calc(64 * var(--u)); }
+#P .h4 { font-size: calc(50 * var(--u)); }
+#P .k { font-size: max(calc(12 * var(--u)), 12px); white-space: nowrap; }
+
+/* the machine: title at the head, readings at the foot, the figure between */
+.tile.sm { display: flex; flex-direction: column; justify-content: space-between; }
+.tile.sm > * { margin-top: 0 !important; }
+.core { width: calc(10 * var(--u)); height: calc(58 * var(--u)); }
+#W .spk { width: calc(132 * var(--u)) !important; height: calc(48 * var(--u)) !important; }
+#G .spk { width: calc(189 * var(--u)) !important; height: calc(108 * var(--u)) !important; }
+#Z .row svg { width: calc(108 * var(--u)); height: calc(43 * var(--u)); }
+.proc { margin-top: calc(9 * var(--u)); }
+.proc .mn { font-size: calc(17 * var(--u)); }
+
+/* grid lines and bars take whole pixels; curves keep their smoothing */
+.ln-grid, .ln-grid0, .ln-ref, #fn-svg rect { shape-rendering: crispEdges; }
+.ln-grid, .ln-grid0, .ln-ref { vector-effect: non-scaling-stroke; }
