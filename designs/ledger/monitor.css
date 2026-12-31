@@ -60,7 +60,7 @@
 .ear .kick span{font-size:max(.8rem,12px)}
 
 /* ---------- the two pages ---------- */
-.pg{display:grid;grid-row:3;grid-template-columns:repeat(12,minmax(0,1fr));column-gap:1.6rem;align-content:space-between;min-height:0}
+.pg{display:grid!important;grid-row:3;grid-template-columns:repeat(12,minmax(0,1fr));column-gap:1.6rem;align-content:space-between;min-height:0}
 .pgL{grid-column:1} .pgR{grid-column:3}
 /* the fold */
 .page::before{content:"";grid-column:2;grid-row:3;justify-self:center;width:1px;background:var(--hair);margin:.3rem 0 0}
@@ -178,7 +178,7 @@
 .page[data-layout=weekend] #secMix{grid-column:5/8!important}
 /* brief: the lead alone, over the fold */
 .page[data-layout=brief]{grid-template-rows:auto auto minmax(0,1fr)}
-.page[data-layout=brief]::before,.page[data-layout=brief] .pgR{display:none}
+.page[data-layout=brief]::before,.page[data-layout=brief] .pgR,.page[data-layout=brief] .pgL > :not(#lead){display:none!important}
 .page[data-layout=brief] .pgL{grid-column:1/-1;align-content:center}
 .page[data-layout=brief] #lead{grid-area:1/3/2/11!important;zoom:1.3;margin:0}
 

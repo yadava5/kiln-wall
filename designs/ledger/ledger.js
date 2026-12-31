@@ -1577,11 +1577,20 @@
     if (l === "auto") { const d = local(s.t).getDay(); l = d === 0 || d === 6 ? "weekend" : "daily"; }
     return ["daily", "weekend", "brief"].includes(l) ? l : "daily";
   }
+  // The parts of the page and where they lie. On the MacBook that is the order they are written
+  // in (index.html); on a monitor they are laid into the two pages of the spread.
+  const PARTS = [...$("page").children], [PGL, PGR] = $("page").querySelectorAll(".pg");
+  const LEFT = ["lead", "weather", "output", "secDays", "secMatrix", "secMix", "secNews"], RIGHT = ["desk", "commits", "machine"];
+  function arrange() {
+    if (BIG === (PGL.children.length > 0)) return;
+    if (BIG) { for (const id of LEFT) PGL.appendChild($(id)); for (const id of RIGHT) PGR.appendChild($(id)); }
+    else for (const e of PARTS) $("page").appendChild(e);
+  }
   let dirty = true;
   function measure() {
     REM = parseFloat(getComputedStyle(root).fontSize) || 16;
     DPR = Math.min(2, window.devicePixelRatio || 1);
-    BIG = K.size === "monitor"; FS = BIG ? Math.max(12, Math.round(0.7 * REM)) : 11; U = FS / 11;
+    BIG = K.size === "monitor"; arrange(); FS = BIG ? Math.max(12, Math.round(0.7 * REM)) : 11; U = FS / 11;
     for (const id of ["sessT", "agT", "repoT"]) { const e = $(id), c = getComputedStyle(e); e.__m = { rh: parseFloat(c.getPropertyValue("--rhM")) * REM, n: +c.getPropertyValue("--slotsM") }; }
     // how deep each chart is, and where its base line stands: on a monitor in rem (its depth is
     // what the page leaves it), on the MacBook in points
