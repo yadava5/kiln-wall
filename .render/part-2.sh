@@ -1,1 +1,1 @@
-node tests/resize_test.mjs --only bento --out /tmp/rs; mkdir -p .render/out/rs; i=0; for f in /tmp/rs/*; do case "$f" in *2560x1440*to*|*-1512x982*was*|*-1512x982*fresh*) cp "$f" .render/out/rs/$(basename "$f" | tr '@' '_');; esac; done; ls .render/out/rs
+time node tests/resize_test.mjs

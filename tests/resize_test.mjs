@@ -25,8 +25,9 @@ const WALKS = [["1512x982@2", "2560x1440@1"], ["2560x1440@1", "1512x982@2"], ["2
 // there. That page's pixels are not to change, so there the window's scene is left out.
 const LEAVE = (design, to) => (design === "bento" && to.startsWith("1512") ? "#wx" : "");
 // one line: what a page draws from a run of them (a hysteresis, a curve's last second) differs with
-// the moment it is drawn, which is not what is asked here
-const lines = fixture().slice(60, 61);
+// the moment it is drawn, which is not what is asked here. Fed twice, since a design may take the
+// first to size itself and the second to finish (Bento reads the ink its figures need then).
+const line = fixture()[60], lines = [line, line];
 
 const browser = await chromium.launch({ executablePath: join(ROOT, "designs/_shared/chrome-bg.sh"), args: ["--allow-file-access-from-files", "--hide-scrollbars"] });
 // The size is set over the DevTools protocol: Playwright cannot change a page's scale while it
