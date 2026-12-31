@@ -1,0 +1,191 @@
+/* monitor.css: The Ledger on a monitor, 16:10 or wider and at least 1800 px across (the same
+   condition as Kiln.size "monitor"; index.html loads this sheet with it).
+
+   On the MacBook the paper is one page. A 16:9 screen has the shape of an open broadsheet, so
+   here it is a spread: two pages side by side with the fold in the exact middle, each about
+   8:9 as a broadsheet page is. The left one is the front: the allowance as its lead with the
+   weather beside it, then the hour and the fortnight. The right one is the desk: every
+   session, the agents, the commits, the machine. The masthead and the close run across both.
+
+   Measure. The page is 128 x 72 rem at 16:9, so a rem is 20 px at 2560x1440, 15 at 1920x1080
+   and 30 at 3840x2160. It is held to whole pixels, and the lengths below are mostly fifths of a
+   rem, so rules and rows land on whole pixels at scale 1 at all three. A wider page (21:9) makes
+   the columns wider; a deeper one (16:10) puts more paper between the parts.
+   Type. A monitor point is about 0.27 mm against the MacBook's 0.20, but it is read from 70 to
+   90 cm instead of 50, and at scale 1 it has a quarter of the pixels. Text that is 11 to 13 pt
+   there is 16 to 19 px here, chart labels 14 instead of 11, and nothing is under 12 px even at
+   1920x1080 (the max() floors). The figures looked at most are two to three times as large.
+   Top edge. The middle 300 x 70 px stay bare: a display without a notch is where a menu-bar
+   island hangs its pill. The masthead opens there, over the fold. */
+:root{
+  font-size:min(100vw / 128, 100vh / 72);
+  --edge:max(4rem,76px);          /* the binding margin: a left Dock slides out over it */
+  --bay:max(8rem,164px);          /* half of the opening for the pill */
+  --fs:max(.7rem,12px);           /* a chart's own labels */
+  --small:max(.8rem,12px);
+}
+@supports (font-size:round(down,1px,1px)){ :root{font-size:round(down,min(100vw / 128, 100vh / 72),1px)} }
+/* rules and bars take whole pixels; curves keep their smoothing */
+.chart line:not(.stub),.chart rect,#limitChart line,#limitChart rect,#spawnBar rect,#cores line{shape-rendering:crispEdges}
+
+.page{inset:1.8rem 1.8rem 0 var(--edge);column-gap:0;row-gap:0;
+  grid-template-columns:calc(50vw - var(--edge) - 1.2rem) 2.4rem minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto;align-content:stretch}
+.mo{display:block}
+#lead,#weather,#output,#secDays,#secMatrix,#secMix,#secNews,#desk,#commits,#machine{margin-top:0!important}
+
+/* ---------- the masthead, open over the fold ---------- */
+.mast{position:relative;column-gap:0;padding:0 0 .4rem;grid-template-rows:4.8rem;   /* as deep calm as at press */
+  /* the nameplate and the dateline end where the opening begins */
+  grid-template-columns:28.8rem 0 calc(50vw - var(--edge) - var(--bay) - 28.8rem) calc(2 * var(--bay)) minmax(0,1fr) 0 14.4rem}
+.mast .name{grid-column:1;font-size:5.2rem;white-space:nowrap}
+.mast .cr:nth-of-type(1){grid-column:2}
+.mast .edition{grid-column:3;font-size:1rem;padding-left:1.4rem}
+.mast .cr:nth-of-type(2){display:none}
+.mast .ear{grid-column:5}
+.mast .cr:nth-of-type(3){grid-column:6}
+.mast .clock{grid-column:7}
+.mast .clock .t{font-size:4.2rem;width:2.8em}
+.mast .clock .ap{font-size:1.3rem}
+.sub{height:4px;margin-bottom:.5rem}
+.period .pulse{width:.5rem;height:.5rem}
+.ear{position:static;grid-template-columns:16.6rem minmax(0,1fr);column-gap:1.8rem;padding-right:1rem}
+.ear .hed{font-size:2.05rem}
+/* the masthead stands on the head's baseline alone, so it holds still however many rows the
+   notes take; they are set up from the same line */
+.ear .nt{align-self:end;margin-bottom:.34rem}
+.ear .nt p{font-size:.95rem;line-height:1.24}
+/* the question has two lines here */
+#earB{white-space:normal;height:2.48em;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;text-wrap:balance}
+.ear:not(.on) #earB{height:auto;max-height:2.48em}
+/* laid from the page's own top margin down onto the rule, whatever the words beside it */
+.ear .press{left:calc(50vw - var(--edge) + var(--bay) - .8rem);width:18.2rem;top:-.8rem;bottom:0}
+.ear .kick{left:calc(50vw - var(--edge) + var(--bay));top:-.1rem;font-size:1rem}
+.ear .kick span{font-size:max(.8rem,12px)}
+
+/* ---------- the two pages ---------- */
+.pg{display:grid!important;grid-row:3;grid-template-columns:repeat(12,minmax(0,1fr));column-gap:1.6rem;align-content:space-between;min-height:0}
+.pgL{grid-column:1} .pgR{grid-column:3}
+/* the fold */
+.page::before{content:"";grid-column:2;grid-row:3;justify-self:center;width:1px;background:var(--hair);margin:.3rem 0 0}
+.sec{padding-top:.4rem}
+.h3{font-size:.95rem;margin-bottom:.4rem}
+.h3 > span:last-child{font-size:.85rem;padding-left:.5rem}
+.lbl{font-size:var(--small);margin-top:.2rem}
+.kv{font-size:.95rem;padding:0;height:1.8rem;line-height:calc(1.8rem - 1px)}
+#figures .kv,.top5 .kv{font-size:.9rem;height:1.5rem;line-height:calc(1.5rem - 1px)}
+#figures{margin-top:.6rem}
+.foot5{font-size:.9rem;margin-top:.2rem}
+.deck{font-size:1.2rem}
+
+/* the front page */
+#lead{grid-area:1/1/2/9!important}
+#weather{grid-area:1/9/2/13!important}
+#output{grid-area:2/1/3/9!important}
+#secDays{grid-area:2/9/3/13!important}
+#secMatrix{grid-area:3/1/4/5!important}
+#secMix{grid-area:3/5/4/8!important}
+#secNews{grid-area:3/8/4/13!important}
+#lead .kicker{font-size:.95rem!important;margin-bottom:.2rem!important}
+#leadHed{font-size:3.4rem!important}
+#leadDeck{margin-top:.4rem!important;max-width:36rem!important}
+/* the figure he looks at most, with the three that go with it at its side and the whole week,
+   reset to reset, under both */
+#leadFig{display:contents!important}
+#lead{display:grid;grid-template-columns:12.4rem minmax(0,1fr);grid-template-rows:auto auto auto auto minmax(0,1fr);align-content:start}
+#lead > .kicker{grid-area:1/1}
+#lead > .hl,#limitChart{grid-column:1/-1}
+#pctBox{grid-area:4/1;margin-top:1rem}
+#pctBox .fig{font-size:7.6rem!important;line-height:.8;min-width:0!important;white-space:nowrap}
+#pctBox .pc{font-size:3.4rem!important}
+#pctBox.full .fig{font-size:5.6rem!important;line-height:1.086}
+#pctBox.full .pc{font-size:2.5rem!important}
+#pctBox .lbl{margin-top:.4rem}
+#lead.none > :not(.kicker):not(#leadHed),#lead.none #pctBox,#lead.none #leadThree,#lead.none #limitChart{visibility:hidden}
+/* the three figures, a ruled line each: the figure, then what it is */
+#leadThree{grid-area:4/2;align-self:end;margin:0!important;border:0!important;padding:0!important;grid-template-columns:minmax(0,1fr)!important}
+#leadThree > div:first-child{box-shadow:0 -1px var(--hair)}
+#leadThree > div{display:flex;align-items:baseline;justify-content:space-between;height:2.4rem;line-height:2.4rem;border-bottom:1px solid var(--hair)}
+#leadThree .fig{font-size:1.9rem!important;line-height:inherit}
+#leadThree .lbl{margin:0;line-height:inherit}
+#limitChart{grid-row:5;margin-top:.8rem}
+#five{grid-area:1/2;margin:0;text-align:right;font-size:.85rem}
+
+.vig{height:12.6rem}
+#weather .fig{font-size:5.4rem!important;line-height:.9;margin-top:.3rem}
+#weather .kv{height:1.9rem;line-height:calc(1.9rem - 1px)}
+#cond{font-size:1.9rem!important}
+
+#outHed,#ghHed{font-size:1.75rem!important;margin:0 0 .4rem!important}
+#output .fig{font-size:2.1rem!important}
+#output > div:last-child{grid-template-columns:1fr 1.25fr .85fr 1.3fr!important}
+
+.news{position:relative}
+.news div{display:grid;grid-template-columns:4.6rem minmax(0,1fr);height:1.4rem;line-height:calc(1.4rem - 1px);border-bottom:1px solid var(--hair);font-size:.88rem;white-space:nowrap}
+.news span{white-space:pre;overflow:hidden;text-overflow:ellipsis}
+.news span:first-child{color:var(--ink2)}
+.news b{font-weight:600}
+.news .alert,.news .alert span{color:var(--claret)}
+
+/* the desk */
+#desk{grid-area:1/1/3/13!important;display:grid;grid-template-columns:subgrid;grid-template-rows:auto auto;row-gap:.8rem}
+#sessions{grid-column:1/13}
+#field{grid-column:1/13;margin-top:0!important;display:grid;grid-template-columns:subgrid}
+#field .fa{grid-column:1/9} #field .fb{grid-column:9/13}
+#spawnH{margin-top:0!important}
+#commits{grid-area:3/1/4/13!important}
+#machine{grid-area:4/1/5/13!important}
+#deskHed{font-size:1.9rem!important;--lines:1!important;margin:0 0 .3rem!important}
+.tbl{font-size:.95rem}
+.tbl .th{font-size:var(--small);height:1.4rem;padding:0}
+.tbl .tb{height:calc(var(--slotsM) * var(--rhM))}
+.tbl .row{height:var(--rhM);border:0}
+/* a ledger's lines are ruled whether or not there is an entry on them */
+.tbl .tb{background:repeating-linear-gradient(transparent 0 calc(var(--rhM) - 1px),var(--hair) calc(var(--rhM) - 1px) var(--rhM))}
+.tbl .row.past{color:var(--ink2)}
+#sessT .row.past > :not(:first-child):not(.note),#sessT .row:not(.past) > .note{display:none}
+#sessT .note{grid-column:2/-1;font-size:.9rem}
+.tk{bottom:1px;height:2px}
+.tbl .row .ctx .v{width:3.2rem} .tbl .row .ctx .pc{width:3rem}
+.cb{flex:1 1 0;margin-left:1.4rem;height:4px;align-self:center;background:var(--hair)}
+.cb i{display:block;height:4px;background:var(--ink2);transform-origin:0 0;transition:transform var(--kiln-tween)}
+.tbl .row.flag .cb i{background:var(--claret)}
+.tbl .empty{height:var(--rhM);line-height:var(--rhM);font-size:1.05rem}
+.tbl .row .bgk{font-size:max(.7rem,11px)}
+.dot{width:.6rem;height:.6rem;margin-right:.5rem}
+#sessT .th,#sessT .row{grid-template-columns:minmax(0,1fr) 4.8rem minmax(11.6rem,.6fr) 5rem 5rem 11.4rem 4.8rem 4rem 4rem}
+#sessT{font-size:1rem}
+#agT .th,#agT .row{grid-template-columns:8.6rem minmax(0,1fr) 9rem 7rem}
+#repoT .th,#repoT .row{grid-template-columns:var(--colsM)}
+#ghCols{grid-template-columns:minmax(0,1fr) 19.4rem!important;column-gap:1.6rem!important}
+#ghDeck{font-size:.95rem!important;max-width:none!important;--lines:1!important;margin-top:.3rem!important}
+.wire{height:4.2rem;font-size:.9rem;margin-top:.4rem}
+.wire > div{grid-template-columns:10.4rem minmax(0,1fr);height:1.4rem;line-height:1.4rem}
+#machine{display:grid;grid-template-columns:minmax(0,1fr) 11.4rem 11.4rem;column-gap:1.6rem}
+#machine > .h3{grid-column:1/-1}
+#weather .cw{flex:1 1 0}
+.chart .cf{font-size:var(--fs);line-height:1.2;height:auto}
+.chart .cf span{font-size:max(.62rem,11px)}
+.top5 .kv{gap:.6rem}
+.top5 .kv span:first-child{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.top5 .kv span:last-child{flex:none;width:4.4rem}
+.sp{padding-left:1.6rem!important;color:var(--ink2)}
+.tbl .row.flag .sp{color:var(--claret)}
+.tbl .row > .mo,.tbl .th > .mo{display:block}
+#macHed{font-size:1.5rem!important}
+
+/* ---------- the presets (config.js: layout) ---------- */
+/* weekend: there is room here for the fortnight and the machine both, so it is the daily page */
+.page[data-layout=weekend] #machine{display:grid}
+.page[data-layout=weekend] #secDays{grid-column:9/13!important}
+.page[data-layout=weekend] #secMatrix{grid-column:1/5!important}
+.page[data-layout=weekend] #secMix{grid-column:5/8!important}
+/* brief: the lead alone, over the fold */
+.page[data-layout=brief]{grid-template-rows:auto auto minmax(0,1fr)}
+.page[data-layout=brief]::before,.page[data-layout=brief] .pgR,.page[data-layout=brief] .pgL > :not(#lead){display:none!important}
+.page[data-layout=brief] .pgL{grid-column:1/-1;align-content:center}
+.page[data-layout=brief] #lead{grid-area:1/3/2/11!important;zoom:1.3;margin:0}
+
+/* ---------- the close ---------- */
+.close{grid-row:4;font-size:.9rem;margin-top:.7rem;padding:.4rem 0 .7rem;grid-template-columns:10rem repeat(12,auto)}
+.close > .mo{display:flex}
+.close .lead{font-size:1rem}

@@ -2,6 +2,7 @@
 // week_curve_test.mjs: the weekly limit's curve as each design really draws it, in headless Chromium.
 //
 //   node tests/week_curve_test.mjs [--designs <dir>] [--shots <dir>] [--only bento,glass]
+//                                   [--size 1512x982@2]
 //
 // Feeds each design one line of the synthetic fixture with its claude.limits replaced by a made-up
 // week, five days in, and reads the drawn path back:
@@ -10,16 +11,20 @@
 //           24 h), as steps with no invented slope, and the unread rise must be drawn apart.
 //   reset   the same week with a usage reset 20 h ago (resets_at does not change). The curve must
 //           hold to it and start again from 0, with no line down.
+// --size runs it on another page, 2560x1440 for the monitor layouts (there the ledger draws the
+// whole week too, not the last 24 h).
 // --shots writes a picture of every design in both cases. --designs tests another designs folder
 // (an older checkout, to see it fail). playwright-core: $PLAYWRIGHT_CORE or the repo's.
 import { mkdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { sizeArg } from "../designs/_shared/dev/size.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const { chromium } = await import(process.env.PLAYWRIGHT_CORE || "playwright-core");
 const opt = (n, d) => { const i = process.argv.indexOf(n); return i < 0 ? d : process.argv[i + 1]; };
 const DESIGNS = resolve(opt("--designs", join(ROOT, "designs"))), SHOTS = opt("--shots", ""), only = opt("--only", "");
+const size = sizeArg(process.argv, "1512x982@2"), MONITOR = size.width >= 1800 && size.width / size.height >= 1.6;   // Kiln.size
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 
 // ---------- the made-up week ----------
@@ -57,6 +62,7 @@ const WEEK = {
   patchbay: '#wkChart path[stroke-width="1.5"][stroke-linejoin="round"]',
 };
 const DAY24 = { glass: 'svg[data-r="hist"] path.s-claude', ledger: '#limitChart path[stroke="var(--claret)"]' };
+if (MONITOR) { delete DAY24.ledger; WEEK.ledger = "#limitChart path.used"; }
 
 // an SVG path (M L H V C, absolute) as subpaths of [x, y]; a curve counts as its end point
 function subpaths(d) {
@@ -83,7 +89,7 @@ try {
   for (const design of [...Object.keys(WEEK), ...Object.keys(DAY24)]) {
     if (only && !only.split(",").includes(design)) continue;
     for (const kind of ["week", "reset"]) {
-      const page = await (await browser.newContext({ viewport: { width: 1512, height: 982 }, deviceScaleFactor: 2 })).newPage();
+      const page = await (await browser.newContext({ viewport: { width: size.width, height: size.height }, deviceScaleFactor: size.dpr })).newPage();
       const errs = [];
       page.on("pageerror", (e) => errs.push(String(e).slice(0, 160)));
       page.on("console", (m) => { if (m.type() === "error") errs.push(m.text().slice(0, 160)); });
@@ -162,5 +168,5 @@ try {
 } finally {
   await browser.close();
 }
-console.log(failed ? `${failed} failed` : "all passed");
+console.log(`${size.label}: ${failed ? `${failed} failed` : "all passed"}`);
 process.exitCode = failed ? 1 : 0;

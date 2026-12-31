@@ -6,7 +6,8 @@ window.LEDGER_CONFIG = {
   edition: "auto", // auto | night | day
 
   // daily: the full page.
-  // weekend: drops the machine and enlarges the fourteen days.
+  // weekend: drops the machine and enlarges the fourteen days (on a monitor there is room for
+  //   both, so it is the daily page).
   // brief: the lead, the ear and the clock only.
   // auto: daily on weekdays, weekend on Saturday and Sunday (by state.t).
   layout: "daily", // daily | weekend | brief | auto
