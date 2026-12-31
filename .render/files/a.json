@@ -1,0 +1,6 @@
+{"shots":[
+{"id":"l25","design":"ledger","query":"appearance=light","w":2560,"h":1440},
+{"id":"d25","design":"ledger","query":"appearance=dark","w":2560,"h":1440},
+{"id":"l19","design":"ledger","query":"appearance=light","w":1920,"h":1080},
+{"id":"l15","design":"ledger","query":"appearance=light","w":1512,"h":982,"dpr":2}
+]}

@@ -81,6 +81,12 @@ text{font-family:"Schibsted Grotesk",sans-serif;font-variant-numeric:lining-nums
    below the notch (x 663-848, y < 32). */
 .page{position:fixed;inset:2.55rem 1.75rem 0 5rem;display:grid;grid-template-columns:repeat(12,minmax(0,1fr));column-gap:1.25rem;
   grid-template-rows:auto auto auto auto auto 1fr;align-content:start}
+/* Two layouts from one set of parts. Here, on the MacBook, the parts sit straight in the
+   page's grid, each in the row named below, and .pgL and .pgR (the two pages of the monitor's
+   spread, monitor.css) have no box; .mo is what only the monitor has room for. */
+.pg{display:contents}
+#lead,#desk,#weather{grid-row:3} #output,#commits{grid-row:4} #secDays,#secMatrix,#secMix,#machine{grid-row:5} #close{grid-row:6}
+.mo,.close > .mo{display:none}
 
 /* masthead: four parts across the full measure, the nameplate, the dateline, the ear and
    the clock, with one even gutter between them and every part standing on one baseline,
@@ -237,6 +243,9 @@ html.kiln-paused .ear .press i{animation-play-state:paused}
 .vig .plate{position:absolute;inset:0;overflow:hidden}
 .vig canvas{position:absolute;left:0;top:0}
 .vig canvas.fall{will-change:transform}
+/* With no report there is nothing under the words to give their box its width, and they hung
+   over the right edge: the box takes the row. */
+#weather.none .cw{flex:1 1 0}
 
 /* The close: a board of quotes ruled into columns, as a ledger is. Each quote is its
    label at the left rule and its figure right-aligned against the next, in a slot as
@@ -269,13 +278,15 @@ html.kiln-paused .ear .press i{animation-play-state:paused}
 .page[data-layout=weekend] #secDays{grid-column:1/6!important}
 .page[data-layout=weekend] #secMatrix{grid-column:6/10!important}
 .page[data-layout=weekend] #secMix{grid-column:10/13!important}
-.page[data-layout=brief] > :not(.mast):not(.sub):not(#lead){display:none}
+.page[data-layout=brief] .pg > :not(#lead),.page[data-layout=brief] #close{display:none}
 /* brief: the lead owns the page, set larger and centred in the column below the mast */
 .page[data-layout=brief]{grid-template-rows:auto auto 1fr}
 .page[data-layout=brief] #lead{grid-column:1/9!important;align-self:center;zoom:1.4;margin-bottom:3rem}
 
 @media (prefers-reduced-motion: reduce){ *{animation:none!important;transition:none!important} }
 </style>
+<!-- the monitor's layout; the condition is Kiln.size's own (kiln-runtime.js) -->
+<link rel="stylesheet" href="monitor.css" media="(min-width: 1800px) and (min-aspect-ratio: 16/10)">
 </head>
 <body>
 <main class="page" id="page">
@@ -288,16 +299,19 @@ html.kiln-paused .ear .press i{animation-play-state:paused}
   </header>
   <div class="sub"></div>
 
-  <!-- row A: the allowance, the desk, the weather -->
+  <!-- Two pages. On the MacBook they have no box and the parts fall into rows: the allowance,
+       the desk and the weather; output and the Commits desk; fourteen days and the machine.
+       On a monitor they are the two pages of a spread, with the fold between them. -->
+  <div class="pg pgL">
   <article style="grid-column:1/6" id="lead">
-    <div style="font-size:.78rem;font-weight:700;color:var(--accent);margin-bottom:.3rem">Claude allowance</div>
+    <div class="kicker" style="font-size:.78rem;font-weight:700;color:var(--accent);margin-bottom:.3rem">Claude allowance</div>
     <h1 class="hed hl" id="leadHed" style="font-size:2.85rem;--lines:2"></h1>
     <p class="deck hl" id="leadDeck" style="margin-top:.4rem;max-width:34rem;--lines:2"></p>
-    <div style="display:grid;grid-template-columns:auto 1fr;column-gap:1.3rem;margin-top:.35rem;align-items:end">
-      <div><div class="fig gold" style="font-size:5rem;letter-spacing:-.04em;min-width:7.2rem"><span id="pct"></span><span style="font-size:2.2rem">%</span></div><div class="lbl">of the weekly limit used</div></div>
+    <div id="leadFig" style="display:grid;grid-template-columns:auto 1fr;column-gap:1.3rem;margin-top:.35rem;align-items:end">
+      <div id="pctBox"><div class="fig gold" style="font-size:5rem;letter-spacing:-.04em;min-width:7.2rem"><span id="pct"></span><span class="pc" style="font-size:2.2rem">%</span></div><div class="lbl">of the weekly limit used</div></div>
       <svg id="limitChart"></svg>
     </div>
-    <div style="display:grid;grid-template-columns:1.5fr 1fr 1fr;column-gap:1rem;margin-top:.5rem;border-top:1px solid var(--rule);padding-top:.35rem;white-space:nowrap">
+    <div id="leadThree" style="display:grid;grid-template-columns:1.5fr 1fr 1fr;column-gap:1rem;margin-top:.5rem;border-top:1px solid var(--rule);padding-top:.35rem;white-space:nowrap">
       <div><div class="fig" style="font-size:1.55rem" id="cdown"></div><div class="lbl" id="cdownL"></div></div>
       <div><div class="fig" style="font-size:1.55rem" id="burn"></div><div class="lbl">burn per hour, recent</div></div>
       <div><div class="fig" style="font-size:1.55rem" id="elapsed"></div><div class="lbl">into the week</div></div>
@@ -305,27 +319,12 @@ html.kiln-paused .ear .press i{animation-play-state:paused}
     <p class="foot5" id="five">&nbsp;</p>
   </article>
 
-  <section style="grid-column:6/10" id="desk">
-    <div class="sec"><div class="h3">Sessions <span id="ctxWin"></span></div>
-      <h2 class="hed hl" id="deskHed" style="font-size:1.5rem;margin:.1rem 0 .4rem;--lines:2"></h2>
-      <div class="tbl" id="sessT" style="--slots:4;--cols:minmax(0,1fr) 4.2rem 4.7rem 3.2rem 2.8rem 2.9rem">
-        <div class="th"><span class="l" style="padding-left:.85rem">Session</span><span>State</span><span>Context</span><span>Out/min</span><span>15 min</span><span>Agents</span></div>
-        <div class="tb"></div></div></div>
-    <div class="sec" style="margin-top:.6rem"><div class="h3">Agents in the field <span id="agN"></span></div>
-      <div class="tbl" id="agT" style="--slots:3;--cols:7rem minmax(0,1fr) 6.4rem 4.6rem">
-        <div class="th"><span class="l">Agent</span><span class="l" style="padding-left:.8rem">Task</span><span>Session</span><span>Age</span></div>
-        <div class="tb"></div></div>
-      <div class="h3" style="margin-top:.55rem"><span style="color:var(--ink);font-weight:700">Spawned today</span><span id="spawnN"></span></div>
-      <svg id="spawnBar"></svg>
-      <p class="lbl claret" id="gpLine">&nbsp;</p></div>
-  </section>
-
   <aside style="grid-column:10/13" id="weather">
     <div class="sec"><div class="h3"><span style="color:var(--ink);font-weight:700" id="wxPlace">Weather</span><span id="wxObs"></span></div>
       <div class="vig" id="vig"></div>
       <div style="display:flex;align-items:flex-end;justify-content:space-between;margin-top:.4rem">
         <div><div class="fig gold" style="font-size:3.4rem"><span id="tempF"></span>°</div><div class="lbl" id="tempC">&nbsp;</div></div>
-        <div style="text-align:right;min-width:0"><div class="hed hl" id="cond" style="font-size:1.35rem;--lines:1;text-align:right"></div><div class="lbl" id="condSub">&nbsp;</div></div>
+        <div class="cw" style="text-align:right;min-width:0"><div class="hed hl" id="cond" style="font-size:1.35rem;--lines:1;text-align:right"></div><div class="lbl" id="condSub">&nbsp;</div></div>
       </div>
       <div style="margin-top:.35rem">
         <div class="kv"><span>Wind</span><span id="wind"></span></div>
@@ -335,7 +334,6 @@ html.kiln-paused .ear .press i{animation-play-state:paused}
       </div></div>
   </aside>
 
-  <!-- row B: output, the Commits desk -->
   <section class="sec" style="grid-column:1/6;margin-top:.55rem" id="output">
     <div class="h3">Output <span>tokens per minute, last hour</span></div>
     <h2 class="hed hl" id="outHed" style="font-size:1.5rem;margin:.1rem 0 .3rem;--lines:1"></h2>
@@ -347,32 +345,56 @@ html.kiln-paused .ear .press i{animation-play-state:paused}
       <div><div class="fig" style="font-size:1.75rem" id="oHit"></div><div class="lbl" id="oHit14">cache hit</div></div>
     </div>
   </section>
+
+  <section class="sec" style="grid-column:1/4;margin-top:.55rem" id="secDays"><div class="h3">Output by day <span id="d14"></span></div><div class="chart"><svg id="days"></svg></div></section>
+  <section class="sec" style="grid-column:4/7;margin-top:.55rem" id="secMatrix"><div class="h3">When the work happens <span id="mxPeak"></span></div><svg id="matrix"></svg></section>
+  <section class="sec" style="grid-column:7/9;margin-top:.55rem" id="secMix"><div class="h3">Agent mix, 14 days <span id="mixTot"></span></div><div class="chart"><svg id="mix"></svg></div></section>
+
+  <section class="sec mo" id="secNews"><div class="h3">The wire <span id="newsN"></span></div><div id="news"></div></section>
+  </div>
+
+  <div class="pg pgR">
+  <section style="grid-column:6/10" id="desk">
+    <div class="sec" id="sessions"><div class="h3">Sessions <span id="ctxWin"></span></div>
+      <h2 class="hed hl" id="deskHed" style="font-size:1.5rem;margin:.1rem 0 .4rem;--lines:2"></h2>
+      <div class="tbl" id="sessT" style="--slots:4;--cols:minmax(0,1fr) 4.2rem 4.7rem 3.2rem 2.8rem 2.9rem;--slotsM:6;--rhM:1.8rem">
+        <div class="th"><span class="l" style="padding-left:.85rem">Session</span><span class="mo l">Model</span><span class="mo" id="sparkH">Last hour</span><span>State</span><span class="mo">For</span><span>Context</span><span>Out/min</span><span>15 min</span><span>Agents</span></div>
+        <div class="tb"></div></div></div>
+    <div class="sec" id="field" style="margin-top:.6rem"><div class="fa"><div class="h3">Agents in the field <span id="agN"></span></div>
+      <div class="tbl" id="agT" style="--slots:3;--cols:7rem minmax(0,1fr) 6.4rem 4.6rem;--slotsM:6;--rhM:1.6rem">
+        <div class="th"><span class="l">Agent</span><span class="l" style="padding-left:.8rem">Task</span><span>Session</span><span>Age</span></div>
+        <div class="tb"></div></div></div>
+      <div class="fb"><div class="h3" id="spawnH" style="margin-top:.55rem"><span style="color:var(--ink);font-weight:700">Spawned today</span><span id="spawnN"></span></div>
+      <svg id="spawnBar"></svg>
+      <p class="lbl claret" id="gpLine">&nbsp;</p>
+      <div class="mo" id="figures"><div class="h3">The fortnight in figures</div></div></div></div>
+  </section>
+
   <section class="sec" style="grid-column:6/13;margin-top:.55rem" id="commits">
     <div class="h3">The Commits desk <span id="ghWho"></span></div>
     <h2 class="hed hl" id="ghHed" style="font-size:1.5rem;margin:.1rem 0 .3rem;--lines:1"></h2>
-    <div style="display:grid;grid-template-columns:minmax(0,1fr) 18.4rem;column-gap:1.4rem;align-items:start">
+    <div id="ghCols" style="display:grid;grid-template-columns:minmax(0,1fr) 18.4rem;column-gap:1.4rem;align-items:start">
       <div><svg id="cal"></svg>
         <div class="lbl" style="display:flex;justify-content:space-between;margin-top:.1rem"><span id="calKey"></span><span class="claret" id="calRings"></span></div>
         <p class="deck hl" id="ghDeck" style="font-size:.92rem;margin-top:.15rem;max-width:36rem;--lines:2"></p>
         <div class="wire" id="wire"></div></div>
-      <div><div class="tbl" id="repoT" style="--slots:7;--cols:minmax(0,1fr) 3.9rem 3.3rem">
+      <div><div class="tbl" id="repoT" style="--slots:7;--cols:minmax(0,1fr) 3.9rem 3.3rem;--slotsM:7;--rhM:1.6rem">
           <div class="th"><span class="l">Repository, commits this year</span><span>Commits</span><span>Share</span></div>
           <div class="tb"></div></div>
         <p class="lbl" id="ghYear">&nbsp;</p></div>
     </div>
   </section>
 
-  <!-- row C: fourteen days and the machine -->
-  <section class="sec" style="grid-column:1/4;margin-top:.55rem" id="secDays"><div class="h3">Output by day <span id="d14"></span></div><div class="chart"><svg id="days"></svg></div></section>
-  <section class="sec" style="grid-column:4/7;margin-top:.55rem" id="secMatrix"><div class="h3">When the work happens <span id="mxPeak"></span></div><svg id="matrix"></svg></section>
-  <section class="sec" style="grid-column:7/9;margin-top:.55rem" id="secMix"><div class="h3">Agent mix, 14 days <span id="mixTot"></span></div><div class="chart"><svg id="mix"></svg></div></section>
   <section class="sec" style="grid-column:9/13;margin-top:.55rem" id="machine">
     <div class="h3">The machine <span id="macWho"></span></div>
-    <h2 class="hed hl" id="macHed" style="font-size:1.2rem;margin:.05rem 0 .35rem;--lines:1"></h2>
+    <div class="ma"><h2 class="hed hl" id="macHed" style="font-size:1.2rem;margin:.05rem 0 .35rem;--lines:1"></h2>
     <div class="chart"><svg id="memBar"></svg></div>
     <div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:.4rem"><div style="font-size:.72rem;font-weight:700;flex:1 1 0;white-space:nowrap" id="coreHd">Per core</div><div class="lbl" style="margin:0;flex:1 1 0;text-align:right" id="coreScale"></div></div>
-    <div class="chart"><svg id="cores"></svg></div>
+    <div class="chart"><svg id="cores"></svg></div></div>
+    <div class="mo top5" id="topCpu"><div class="h3">Most processor</div></div>
+    <div class="mo top5" id="topMem"><div class="h3">Most memory</div></div>
   </section>
+  </div>
 
   <div class="close" id="close">
     <span class="lead" id="cLead"></span>
@@ -384,6 +406,8 @@ html.kiln-paused .ear .press i{animation-play-state:paused}
     <span><b>SWAP</b><span class="v" id="cSwap" style="width:3.9em"></span></span>
     <span><b>NET</b><span class="v" id="cRx" style="width:5em"></span><span class="w">in</span><span class="v" id="cTx" style="width:5em"></span><span class="w">out</span></span>
     <span><b>DISK</b><span class="v" id="cDisk" style="width:5.7em"></span></span>
+    <span class="mo"><b>READ</b><span class="v" id="cRd" style="width:5em"></span></span>
+    <span class="mo"><b>WRITE</b><span class="v" id="cWr" style="width:5em"></span></span>
     <span><b>BATT</b><span class="v" id="cBatt" style="width:2.8em"></span><span id="cBattN" style="display:inline-block;width:6.6em"></span></span>
     <span><b>LOAD</b><span class="v" id="cLoad" style="width:2.9em"></span></span>
   </div>

@@ -95,9 +95,16 @@
     return e;
   }
   function tf(e, s) { if (e.__tf !== s) { e.__tf = s; e.style.transform = s; } }
-  const px = (v) => (Math.round(v * 2) / 2).toFixed(1);   // whole device pixels, for crisp text
+  const px = (v) => (Math.round(v * DPR) / DPR).toFixed(1);   // whole device pixels, for crisp text
   const r1 = (v) => Math.round(v * 10) / 10;
-  let REM = 16;
+  let REM = 16, DPR = 2;
+  // The two layouts (Kiln.size). Every chart below is drawn for the MacBook in points, with
+  // 11 pt labels. On a monitor its labels are FS px and the lengths that go with them grow by
+  // the same factor U, in whole pixels (S); how deep it is, is its own number there. On the
+  // MacBook U is 1 and S gives back what it gets.
+  let BIG = false, FS = 11, U = 1;
+  const S = (v) => (BIG ? Math.round(v * U) : v);
+  const rem = (v) => Math.round(v * REM);
   function fit(el, h) {
     const w = Math.round(el.clientWidth || el.parentNode.clientWidth);
     el.setAttribute("viewBox", `0 0 ${w} ${h}`); el.setAttribute("height", h);
@@ -202,6 +209,10 @@
   }
 
   // ---------- a keyed table in a box of fixed slots ----------
+  // how deep a table's rows are and how many it holds: 1.4 rem and what its desk has room for on
+  // the MacBook (n), its own --rhM and --slotsM on a monitor (index.html, read in measure)
+  const rowH = (tbl) => (BIG ? tbl.__m.rh : REM * 1.4);
+  const slots = (tbl, n) => (BIG ? tbl.__m.n : n);
   function KList(tbl, make) {
     const body = tbl.querySelector(".tb"), rows = new Map(), gone = [];
     let empty = null, emptyOn = null, first = true;
@@ -211,7 +222,7 @@
         // departed rows are transparent at rest; they leave the DOM once their fade is over
         const now = performance.now();
         while (gone.length && gone[0].__until < now) gone.shift().remove();
-        const seen = new Set(), rh = REM * 1.4;
+        const seen = new Set(), rh = rowH(tbl);
         items.forEach((it, i) => {
           seen.add(it.key);
           let r = rows.get(it.key);
@@ -436,7 +447,49 @@
     const f5 = lim.five_hour || {};
     text($("five"), f5.pct != null && !f5.stale && f5.resets_at
       ? `Five-hour window: ${Math.round(f5.pct)}% used, resets in ${F.span(f5.resets_at - s.t)}.` : " ");
-    limitChart(s, H, L7, weekStart, before);
+    if (BIG) weekChart(s, lim, L7); else limitChart(s, H, L7, weekStart, before);
+  }
+  // On a monitor there is room for the week itself, reset to reset (Kiln.week): what was used so
+  // far, each day under its name, and where the present pace leads as a dotted line, to 100% or
+  // to the reset. Nothing here is drawn that the feed did not read or forecast.
+  function weekChart(s, lim, L7) {
+    const el = LC.el, w = LC.w, W = K.week(lim, s.t), h = LC.h;
+    if (!w || !W) return;
+    // "now" walks a pixel in ten minutes, so that is how often a quiet week is redrawn
+    const sig = ["week", w, h, L7.pct, L7.projected, L7.runout_at, L7.resets_at, W.prev, W.used.length, W.gaps.length, Math.floor(s.t / 600)].join();
+    if (sig === LC.sig) return;
+    LC.sig = sig;
+    const x1 = w - S(38), base = h - S(20), top = S(17), x = (t) => ((t - W.start) / (W.end - W.start)) * x1, y = (p) => base - (Math.min(100, p) / 100) * (base - top);
+    const t = (tx, ty, str, o = {}) => `<text x="${tx.toFixed(1)}" y="${Math.round(ty)}" text-anchor="${o.a || "start"}" font-size="${FS}" fill="var(--${o.c || "ink2"})"${o.b ? ' font-weight="600"' : ""}${o.halo ? ' stroke="var(--paper)" stroke-width="4" stroke-linejoin="round" paint-order="stroke"' : ""}>${str}</text>`;
+    let g = "";
+    for (const p of [0, 50, 100]) g += `<line x1="0" y1="${Math.round(y(p))}" x2="${x1}" y2="${Math.round(y(p))}" stroke="${p ? "var(--hair)" : "var(--rule)"}"/>` + t(w, y(p) + FS * 0.36, p + "%", { a: "end" });
+    // midnights, and each day's name in the middle of what the week has of it
+    const cuts = [W.start];
+    for (let d = midnightOf(W.start) + 86400 + 7200; d < W.end; d = midnightOf(d) + 86400 + 7200) cuts.push(midnightOf(d));
+    cuts.push(W.end);
+    const today = midnightOf(s.t);
+    cuts.slice(0, -1).forEach((c, i) => {
+      const xa = x(c), xb = x(cuts[i + 1]), d = local(c);
+      if (i) g += `<line x1="${Math.round(xa)}" y1="${Math.round(y(100))}" x2="${Math.round(xa)}" y2="${base}" stroke="var(--hair)"/>`;
+      if (xb - xa > FS * 3.6) g += t((xa + xb) / 2, h - S(5), `${d.toLocaleDateString("en-US", { weekday: "short" })} ${d.getDate()}`, { a: "middle", c: midnightOf(c) === today ? "ink" : "ink2", b: midnightOf(c) === today });
+    });
+    g += `<path class="used" d="${K.lines(W.used, x, y)}" fill="none" stroke="var(--claret)" stroke-width="2.5" stroke-linejoin="round"/>`;
+    if (W.gaps.length) g += `<path d="${K.lines(W.gaps, x, y)}" fill="none" stroke="var(--claret)" stroke-width="2.5" stroke-dasharray="1 4"/>`;
+    for (const r of W.resets) g += `<line x1="${Math.round(x(r.t))}" y1="${Math.round(y(r.from))}" x2="${Math.round(x(r.t))}" y2="${base}" stroke="var(--claret)" stroke-dasharray="2 3"/>`;
+    const nx = x(s.t), ny = y(L7.pct), out = L7.runout_at && L7.runout_at < W.end, to = out ? [x(L7.runout_at), y(100)] : L7.projected != null ? [x1, y(L7.projected)] : null;
+    let words = "", right = nx > x1 - FS * 12;
+    if (to && to[0] - nx > 2) {
+      g += `<line class="stub" x1="${nx.toFixed(1)}" y1="${ny.toFixed(1)}" x2="${to[0].toFixed(1)}" y2="${to[1].toFixed(1)}" stroke="var(--ink2)" stroke-width="1.6" stroke-dasharray="1.6 4"/>`;
+      if (out) g += `<circle cx="${to[0].toFixed(1)}" cy="${to[1].toFixed(1)}" r="${(FS * 0.27).toFixed(1)}" fill="var(--paper)" stroke="var(--ink2)" stroke-width="1.5"/>`;
+      words = out ? `100% on ${dayShort(L7.runout_at)}, ${clockShort(L7.runout_at)}` : `${Math.round(L7.projected)}% at the reset`;
+      // over the line's end: beside the point where it meets the top, or above the close
+      const ww = words.length * FS * 0.53, lx = out ? Math.min(x1, Math.max(ww, to[0] + ww / 2)) : x1;
+      g += t(lx, out ? y(100) - S(6) : Math.max(y(100) + FS + 4, to[1] - S(9)), words, { a: "end", c: "ink", halo: true });
+    }
+    if (W.prev != null) g += t(S(4), y(100) + FS + S(4), `last week closed at ${Math.round(W.prev)}%`, {});
+    g += `<circle cx="${nx.toFixed(1)}" cy="${ny.toFixed(1)}" r="${(FS * 0.32).toFixed(1)}" fill="var(--claret)"/>`
+      + t(nx + (right ? -S(9) : S(9)), Math.min(base - S(5), ny + FS + S(3)), `${Math.round(L7.pct)}% now`, { a: right ? "end" : "start", c: "claret", b: true, halo: true });
+    el.innerHTML = g;
   }
   // The weekly figure as read every 15 minutes: last week's close, the reset, the new
   // week, and a head that holds the latest read and walks toward the next one.
@@ -519,13 +572,29 @@
     const st = cell("dim"), ctx = ncell(si), pc = document.createElement("span");
     pc.className = "dim pc"; ctx.el.classList.add("ctx"); ctx.el.insertBefore(pc, ctx.el.lastChild);
     const out = ncell(int), o15 = ncell(si), ag = ncell(int);
-    el.append(name, st, ctx.el, out.el, o15.el, ag.el);
+    // three more columns on a monitor: the model, its last hour as a line, how long in this state
+    const md = cell("l dim mo"), sp = cell("mo sp"), fo = cell("dim mo"), pic = svg("svg", { "aria-hidden": "true" }, sp);
+    const area = svg("path", { fill: "currentColor", opacity: 0.16 }, pic), line = svg("path", { fill: "none", stroke: "currentColor", "stroke-width": 1.5, "stroke-linejoin": "round" }, pic);
+    let drawn = null;
+    el.append(name, md, sp, st, fo, ctx.el, out.el, o15.el, ag.el);
     return {
       el,
       update(it) {
         text(nm, it.name);
         const bgOn = !!it.bg && !it.more;
         if (bgk.__on !== bgOn) { bgk.__on = bgOn; bgk.style.display = bgOn ? "" : "none"; }
+        if (BIG) {
+          text(md, it.model || ""); text(fo, it.since || "");
+          // the hour on one scale for every row; redrawn when a minute closes
+          const H = it.more ? null : it.hour, key = H ? [H.length, it.minute, it.hourMax, SP.w, SP.h, H[H.length - 1], H[0]].join() : "";
+          if (key !== drawn) {
+            drawn = key;
+            const n = H ? H.length : 0, y = (v) => (SP.h - 1 - (v / it.hourMax) * (SP.h - 3)).toFixed(1);
+            const d = H && H.some((v) => v > 0) ? "M" + H.map((v, i) => `${((i / (n - 1)) * SP.w).toFixed(1)} ${y(v)}`).join("L") : H ? `M0 ${SP.h - 1}H${SP.w}` : "";
+            attr(pic, "width", SP.w); attr(pic, "height", SP.h);
+            attr(line, "d", d); attr(line, "opacity", H && H.some((v) => v > 0) ? 1 : 0.45); attr(area, "d", d && `${d}L${SP.w} ${SP.h - 1}L0 ${SP.h - 1}Z`);
+          }
+        }
         if (it.more) { dot.style.background = "transparent"; text(st, ""); text(pc, ""); return; }
         dot.style.background = STATE_COL[it.state] || "var(--idle)";
         // "background" is the feed's word for a session whose work is out with its
@@ -552,6 +621,11 @@
     };
   });
   const SB = { el: $("spawnBar"), w: 0, sig: null, vals: null };
+  const SP = { w: 0, h: 0 };   // a row's last hour, on a monitor (measure)
+  // "2 m", "1 h 47 m", "3 d 4 h": how long, in its two largest units and never in seconds past a
+  // minute, so a row is written once a minute
+  const lasted = (sec) => { sec = Math.max(0, sec); const d = Math.floor(sec / 86400), h = Math.floor((sec % 86400) / 3600), m = Math.floor((sec % 3600) / 60); return d ? `${d} d ${h} h` : h ? `${h} h ${m} m` : m ? `${m} m` : "just now"; };
+  const modelName = (m) => { const k = /(fable|opus|sonnet|haiku)/i.exec(m || ""); return k ? cap(k[1].toLowerCase()) : ""; };
   function desk(s) {
     const sess = (s.claude.sessions || []).slice(), agents = s.claude.agents_running || [];
     // the headline counts the sessions open in a terminal; anything waiting on you counts
@@ -576,8 +650,17 @@
       out: x.out_per_min && x.out_per_min.length > 1 ? x.out_per_min[x.out_per_min.length - 2] : 0,
       o15: x.out_15m || 0, agents: x.agents_running || 0,
     }));
-    if (rows.length > 4) {
-      const rest = rows.splice(3);
+    if (BIG) {
+      // the hour's full minutes, every session on the scale of the busiest
+      let mx = 0;
+      sess.forEach((x, i) => { const h = (x.out_per_min || []).slice(0, -1); rows[i].hour = h; for (const v of h) if (v > mx) mx = v; });
+      const minute = Math.floor(s.t / 60);
+      sess.forEach((x, i) => Object.assign(rows[i], { hourMax: Math.max(mx, 1), minute, model: modelName(x.model), since: x.since ? lasted(s.t - x.since) : "" }));
+      text($("sparkH"), mx ? `Last hour, to ${si(mx)}` : "Last hour");
+    }
+    const room = slots($("sessT"), 4);
+    if (rows.length > room) {
+      const rest = rows.splice(room - 1);
       const st = [...new Set(rest.map((x) => x.state))];
       const where = rest.every((x) => x.bg) ? " in the background" : "";
       rows.push({ key: "_more", more: true, name: `${rest.length} more${where}, ${st.length === 1 ? "all " + st[0] : st.join(" and ")}` });
@@ -593,8 +676,9 @@
       session: names[x.sid] || x.session ? (names[x.sid] || x.session).split("-").slice(0, 2).join("-") : String(x.sid || "").slice(0, 8),
       age: F.span(ageOf(x)),
     }));
-    if (ag.length > 3) {
-      const rest = ag.splice(2);
+    const field = slots($("agT"), 3);
+    if (ag.length > field) {
+      const rest = ag.splice(field - 1);
       const types = [...new Set(rest.map((x) => x.type))];
       ag.push({ key: "_more", type: `${rest.length} more`, desc: types.length === 1 ? `all ${types[0]}` : types.join(", "), session: "", age: "" });
     }
@@ -622,22 +706,22 @@
     text($("gpLine"), !tot ? "No agents spawned yet today." : !gp.today ? `None of the ${tot} were general-purpose.`
       : `${gp.today} of ${tot} were general-purpose, ${by.length === 1 ? "every one from " + by[0][0] : "most from " + (by[0] ? by[0][0] : "one session")}.`);
     const w = SB.w, draw = (vals) => {
-      const T = vals.reduce((a, b) => a + b, 0) || 1, big = (v) => (v / T) * w > 120;
+      const T = vals.reduce((a, b) => a + b, 0) || 1, big = (v) => (v / T) * w > 120 * U;
       let x = 0, g = "", end = 0;
       const tail = [];
       // label widths are estimated (about 6 px a character at 11 px): the update path
       // takes no layout reads
-      const est = (s) => s.length * 6;
+      const est = (s) => s.length * 6 * U;
       items.forEach(([k], i) => {
         const v = vals[i], bw = (v / T) * w, gpk = k === "general-purpose";
-        g += `<rect x="${x.toFixed(1)}" y="2" width="${Math.max(0, bw - 1.5).toFixed(1)}" height="9" fill="${gpk ? "var(--claret)" : "var(--ink2)"}" opacity="${gpk ? 1 : 0.55}"/>`;
-        if (big(items[i][1])) { const s = `${k} ${items[i][1]}`; g += `<text x="${x.toFixed(1)}" y="25" font-size="11" fill="${gpk ? "var(--claret)" : "var(--ink)"}">${s}</text>`; end = x + est(s); }
+        g += `<rect x="${x.toFixed(1)}" y="2" width="${Math.max(0, bw - 1.5).toFixed(1)}" height="${S(9)}" fill="${gpk ? "var(--claret)" : "var(--ink2)"}" opacity="${gpk ? 1 : 0.55}"/>`;
+        if (big(items[i][1])) { const s = `${k} ${items[i][1]}`; g += `<text x="${x.toFixed(1)}" y="${S(25)}" font-size="${FS}" fill="${gpk ? "var(--claret)" : "var(--ink)"}">${s}</text>`; end = x + est(s); }
         else tail.push(`${k} ${items[i][1]}`);
         x += bw;
       });
       // the small tail shares the labels' line when it clears them, else drops below
       const ts = tail.join(", ");
-      g += `<text x="${w}" y="${end + 16 < w - est(ts) ? 25 : 38}" text-anchor="end" font-size="11" fill="var(--ink2)">${ts}</text>`;
+      g += `<text x="${w}" y="${S(end + 16 < w - est(ts) ? 25 : 38)}" text-anchor="end" font-size="${FS}" fill="var(--ink2)">${ts}</text>`;
       SB.el.innerHTML = g;
     };
     const vals = items.map((i) => i[1]);
@@ -649,7 +733,7 @@
   // the weather
   // ======================================================================
   const condL = Line($("cond"));
-  const VG = { w: 0, h: 0 };   // the plate's size, read in measure()
+  const VG = { w: 0, h: 0, s: 1 };   // the plate's size, read in measure()
   const tempN = num($("tempF"), (v) => String(Math.round(v)));
   const KIND_TEXT = { clear: "Clear", partly: "Partly cloudy", cloudy: "Overcast", fog: "Fog", drizzle: "Drizzle", rain: "Rain", snow: "Snow", storm: "Thunderstorm" };
   function weather(s) {
@@ -658,8 +742,9 @@
     // Preferences: "Weather and sky are never fabricated"). Dev only: ?sky=day|night or
     // ?day=1|0 sets the light, ?weather= the kind.
     const devSky = Q.get("sky") || (Q.has("day") ? (Q.get("day") === "0" ? "night" : "day") : null);
-    const W = s.weather, o = { kind: Q.get("weather"), sky: devSky, motion: CFG.weather_motion, fade_ms: fadeMs, slow, w: VG.w, h: VG.h };
+    const W = s.weather, o = { kind: Q.get("weather"), sky: devSky, motion: CFG.weather_motion, fade_ms: fadeMs, slow, w: VG.w, h: VG.h, scale: VG.s };
     const sc = window.LedgerVignette.update($("vig"), W, s.t, edition, o);
+    $("weather").classList.toggle("none", !W);
     if (!W) {
       text($("wxPlace"), "Weather"); text($("wxObs"), "no report"); condL.set(["No report"]);
       for (const id of ["tempC", "condSub", "wind", "hum", "sun", "nextEd"]) text($(id), "–");
@@ -691,7 +776,7 @@
   // ======================================================================
   const outHed = Line($("outHed"));
   const oToday = num($("oToday"), si), oCache = num($("oCache"), si), oCalls = num($("oCalls"), int), oHit = num($("oHit"), fx(1, "%"));
-  const OC = { el: $("flow"), w: 0, sig: null, minute: null, fill: null };
+  const OC = { el: $("flow"), w: 0, h: 112, base: 94, amp: 86, sig: null, minute: null, fill: null };
   function niceStep(mx) { for (const st of [500, 1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000, 500000]) if (mx / st <= 3.4) return st; return 1e6; }
   const tick = (v) => (v >= 1000 ? v / 1000 + "k" : String(v));
   function output(s) {
@@ -729,9 +814,9 @@
   function flow(s, full, fill, avg) {
     const el = OC.el, w = OC.w, n = full.length;
     if (!w || n < 2) return;
-    const pw = w - 34, st = pw / n;
+    const pw = w - S(34), st = pw / n, { base, amp, h: high } = OC;
     const mx0 = Math.max(...full, fill, 1), step = niceStep(mx0), top = Math.ceil((mx0 * 1.06) / step) * step;
-    const x = (i) => i * st, y = (v) => 94 - (v / top) * 86;
+    const x = (i) => i * st, y = (v) => base - (v / top) * amp;
     const minute = Math.floor(s.t / 60);
     const sig = full.join() + "|" + top + "|" + w;
     if (sig !== OC.sig) {
@@ -744,12 +829,12 @@
       }
       const peak = Math.max(...full), pk = full.lastIndexOf(peak), p = full.map((v, i) => [x(i), y(v)]);
       let g = "";
-      for (let v = 0; v <= top; v += step) g += `<line x1="0" y1="${y(v)}" x2="${pw}" y2="${y(v)}" stroke="${v ? "var(--hair)" : "var(--rule)"}"/><text x="${w}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="var(--ink2)">${tick(v)}</text>`;
-      g += `<text x="0" y="110" font-size="11" fill="var(--ink2)">60 min ago</text><text x="${pw}" y="110" text-anchor="end" font-size="11" fill="var(--ink2)">this minute so far</text>`;
+      for (let v = 0; v <= top; v += step) g += `<line x1="0" y1="${S(y(v) / U)}" x2="${pw}" y2="${S(y(v) / U)}" stroke="${v ? "var(--hair)" : "var(--rule)"}"/><text x="${w}" y="${S(y(v) / U) + S(4)}" text-anchor="end" font-size="${FS}" fill="var(--ink2)">${tick(v)}</text>`;
+      g += `<text x="0" y="${base + S(16)}" font-size="${FS}" fill="var(--ink2)">60 min ago</text><text x="${pw}" y="${base + S(16)}" text-anchor="end" font-size="${FS}" fill="var(--ink2)">this minute so far</text>`;
       el.innerHTML = g;
       // the window runs 4 px past the plot so the open head of the stub is not cut in half
-      OC.win.style.cssText = `left:0;top:-12px;width:${pw + 4}px;height:130px`;
-      attr(OC.scroll, "width", pw + 4); attr(OC.scroll, "height", 130); attr(OC.scroll, "viewBox", `0 -12 ${pw + 4} 130`);
+      OC.win.style.cssText = `left:0;top:-12px;width:${pw + 4}px;height:${high + 18}px`;
+      attr(OC.scroll, "width", pw + 4); attr(OC.scroll, "height", high + 18); attr(OC.scroll, "viewBox", `0 -12 ${pw + 4} ${high + 18}`);
       OC.scroll.innerHTML = `<path d="${mono(p)}L${x(n - 1)} ${y(0)}L0 ${y(0)}Z" fill="var(--teal)" opacity=".13"/><path d="${mono(p)}" fill="none" stroke="var(--teal)" stroke-width="1.8"/>`
         + `<circle cx="${x(n - 1).toFixed(1)}" cy="${y(full[n - 1]).toFixed(1)}" r="3.5" fill="var(--teal)"/>`
         + `<line class="stub" x1="${x(n - 1).toFixed(1)}" y1="${y(full[n - 1]).toFixed(1)}" x2="${pw}" stroke="var(--teal)" stroke-width="1.6" stroke-dasharray="2 2.5"/>`
@@ -761,17 +846,17 @@
       // crosses (2026-11-05). With no clear slot it takes the least crossed one on a plate of
       // paper, so the curve passes under the plate rather than through the letters.
       // AVH: half this label's width, 5.8 pt a character at 11 px (it is centred on its slot)
-      const ya = y(avg), AVH = (`average ${int(avg)}`.length * 5.8) / 2;
-      const pkRight = x(pk) > pw - 170, pkAbove = y(peak) > 16, pkW = (`peak ${int(peak)}, ${n - 1 - pk} min ago`).length * 6;
-      const pkX0 = pkRight ? x(pk) - 6 - pkW : x(pk) + 6, pkY0 = pkAbove ? y(peak) - 13 : y(peak);
+      const ya = y(avg), AVH = (`average ${int(avg)}`.length * 5.8 * U) / 2;
+      const pkRight = x(pk) > pw - 170 * U, pkAbove = y(peak) > 16 * U, pkW = (`peak ${int(peak)}, ${n - 1 - pk} min ago`).length * 6 * U;
+      const pkX0 = pkRight ? x(pk) - 6 - pkW : x(pk) + 6, pkY0 = pkAbove ? y(peak) - 13 * U : y(peak);
       const pkF = pk / n, fr = [];
       for (let f = 0.12; f < 0.87; f += 0.04625) fr.push(f);   // quarter-label steps at ~550 pt
       fr.sort((a, b) => Math.abs(b - pkF) - Math.abs(a - pkF) || a - b);   // farthest from the peak first
       const AVS = fr.flatMap((f) => [[f, 0], [f, 1]]);
       const cost = ([f, below]) => {
-        const cx = x(n * f), y0 = below ? ya + 3 : ya - 13, y1 = y0 + 11;
-        if (y0 < 0 || y1 > 92) return Infinity;
-        if (peak > 0 && cx - AVH < pkX0 + pkW + 3 && cx + AVH > pkX0 - 3 && y0 < pkY0 + 13 && y1 > pkY0 - 2) return Infinity;
+        const cx = x(n * f), y0 = below ? ya + 3 : ya - 13 * U, y1 = y0 + FS;
+        if (y0 < 0 || y1 > base - 2) return Infinity;
+        if (peak > 0 && cx - AVH < pkX0 + pkW + 3 && cx + AVH > pkX0 - 3 && y0 < pkY0 + 13 * U && y1 > pkY0 - 2) return Infinity;
         return traceNear(p, cx - AVH - 2, cx + AVH + 2, y0 - 2, y1 + 2);
       };
       const cs = AVS.map(cost), prev = AVS.findIndex(([f, b]) => f === OC.avF && b === OC.avB);
@@ -779,16 +864,16 @@
       const plate = k < 0;
       if (plate) { k = 0; cs.forEach((v, i) => { if (v < cs[k]) k = i; }); }
       [OC.avF, OC.avB] = AVS[k];
-      const al = x(n * AVS[k][0]), aly = AVS[k][1] ? ya + 12 : ya - 4;
+      const al = x(n * AVS[k][0]), aly = AVS[k][1] ? ya + 12 * U : ya - 4;
       g = `<line x1="0" y1="${y(avg)}" x2="${pw}" y2="${y(avg)}" stroke="var(--rule)" stroke-dasharray="1 3"/>
-        ${plate ? `<rect x="${(al - AVH - 3).toFixed(1)}" y="${(aly - 10).toFixed(1)}" width="${2 * AVH + 6}" height="14" fill="var(--paper)"/>` : ""}
-        <text x="${al.toFixed(1)}" y="${aly.toFixed(1)}" text-anchor="middle" font-size="11" fill="var(--ink2)" stroke="var(--paper)" stroke-width="3" stroke-linejoin="round" paint-order="stroke">average ${int(avg)}</text>`;
+        ${plate ? `<rect x="${(al - AVH - 3).toFixed(1)}" y="${(aly - 10 * U).toFixed(1)}" width="${2 * AVH + 6}" height="${S(14)}" fill="var(--paper)"/>` : ""}
+        <text x="${al.toFixed(1)}" y="${aly.toFixed(1)}" text-anchor="middle" font-size="${FS}" fill="var(--ink2)" stroke="var(--paper)" stroke-width="3" stroke-linejoin="round" paint-order="stroke">average ${int(avg)}</text>`;
       if (peak > 0) {
         // set beside the peak, clear of the curve: above it when there is headroom
-        const right = x(pk) > pw - 170, above = y(peak) > 16;
-        g += `<text x="${(x(pk) + (right ? -6 : 6)).toFixed(1)}" y="${(above ? y(peak) - 4 : y(peak) + 9).toFixed(1)}" text-anchor="${right ? "end" : "start"}" font-size="11" fill="var(--ink)">peak ${int(peak)}, ${n - 1 - pk} min ago</text>`;
+        const right = pkRight, above = pkAbove;
+        g += `<text x="${(x(pk) + (right ? -6 : 6)).toFixed(1)}" y="${(above ? y(peak) - 4 : y(peak) + 9 * U).toFixed(1)}" text-anchor="${right ? "end" : "start"}" font-size="${FS}" fill="var(--ink)">peak ${int(peak)}, ${n - 1 - pk} min ago</text>`;
       }
-      attr(OC.top, "width", w); attr(OC.top, "height", 112); attr(OC.top, "viewBox", `0 0 ${w} 112`);
+      attr(OC.top, "width", w); attr(OC.top, "height", high); attr(OC.top, "viewBox", `0 0 ${w} ${high}`);
       OC.top.innerHTML = g;
       OC.stub = OC.scroll.querySelector(".stub"); OC.stubH = OC.scroll.querySelector(".stubH");
       OC.fill = null;
@@ -889,16 +974,16 @@
     if (sig === CAL.sig || !days.length) return;
     CAL.sig = sig;
     const first = new Date(days[0][0] + "T12:00").getDay(), cols = Math.ceil((days.length + first) / 7);
-    const ox = 26, oy = 15, pitch = Math.min(10.6, (avail - ox - 14) / cols), w = ox + cols * pitch + 8, h = oy + 7 * pitch + 2;
+    const ox = S(26), oy = S(15), fit1 = (avail - ox - 14) / cols, pitch = BIG ? Math.floor(Math.min(fit1, REM * 0.8)) : Math.min(10.6, fit1), w = ox + cols * pitch + 8, h = oy + 7 * pitch + 2;
     const el = CAL.el;
     el.setAttribute("viewBox", `0 0 ${w.toFixed(1)} ${h.toFixed(1)}`); el.setAttribute("width", w.toFixed(1)); el.setAttribute("height", h.toFixed(1));
     const capN = 150, r = (c) => (c ? 0.95 + Math.min(1, Math.sqrt(c / capN)) * (pitch / 2 - 1.05) : 0.55);
     let g = "", lastM = -1, best = null, today = null;
-    ["", "Mon", "", "Wed", "", "Fri", ""].forEach((d, i) => { if (d) g += `<text x="0" y="${(oy + i * pitch + pitch / 2 + 3.5).toFixed(1)}" font-size="11" fill="var(--ink2)">${d}</text>`; });
+    ["", "Mon", "", "Wed", "", "Fri", ""].forEach((d, i) => { if (d) g += `<text x="0" y="${(oy + i * pitch + pitch / 2 + 3.5 * U).toFixed(1)}" font-size="${FS}" fill="var(--ink2)">${d}</text>`; });
     days.forEach(([date, c], i) => {
       const k = i + first, col = Math.floor(k / 7), row = k % 7, cx = ox + col * pitch + pitch / 2, cy = oy + row * pitch + pitch / 2;
       const dd = new Date(date + "T12:00");
-      if (dd.getMonth() !== lastM && row <= 1 && col < cols - 2) { lastM = dd.getMonth(); g += `<text x="${(cx - 3).toFixed(1)}" y="10" font-size="11" fill="var(--ink2)">${dd.toLocaleString("en-US", { month: "short" })}</text>`; }
+      if (dd.getMonth() !== lastM && row <= 1 && col < cols - 2) { lastM = dd.getMonth(); g += `<text x="${(cx - 3).toFixed(1)}" y="${S(10)}" font-size="${FS}" fill="var(--ink2)">${dd.toLocaleString("en-US", { month: "short" })}</text>`; }
       const isT = i === days.length - 1;
       if (G.best && date === G.best[0]) best = [cx, cy];
       if (isT) today = [cx, cy];
@@ -906,14 +991,15 @@
     });
     for (const p of [best, today]) if (p) g += `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="${(pitch / 2 + 0.6).toFixed(2)}" fill="none" stroke="var(--claret)" stroke-width="1.2"/>`;
     el.innerHTML = g;
+    const kd = BIG ? 2 * Math.ceil(pitch / 2) : 12;
     $("calKey").innerHTML = "Dot area is the day's count:" + [1, 10, 50, capN].map((c) =>
-      `<svg width="12" height="12" style="display:inline;vertical-align:-1px;margin:0 .15rem 0 .45rem"><circle cx="6" cy="6" r="${r(c).toFixed(2)}" fill="var(--ink)"/></svg>${c === capN ? capN + "+" : c}`).join("");
+      `<svg width="${kd}" height="${kd}" style="display:inline;vertical-align:-1px;margin:0 .15rem 0 .45rem"><circle cx="${kd / 2}" cy="${kd / 2}" r="${r(c).toFixed(2)}" fill="var(--ink)"/></svg>${c === capN ? capN + "+" : c}`).join("");
   }
 
   // ======================================================================
   // fourteen days: output by day, when the work happens, the agent mix
   // ======================================================================
-  const DY = { el: $("days"), w: 0, sig: null, bars: [] };
+  const DY = { el: $("days"), w: 0, base: 82, amp: 70, sig: null, bars: [] };
   function fortnight(s) {
     const A = s.analytics;
     if (!A || !A.days || !A.days.length) return;
@@ -932,12 +1018,12 @@
     const sig = reread ? JSON.stringify(D.map((d) => [d.date, liveIdx >= 0 && d.date === today ? 0 : d.out])) + w : DY.sig;
     if (sig !== DY.sig) {
       DY.sig = sig;
-      const bw = w / n, base = 82, box = el.parentNode;
+      const bw = DY.bw = BIG ? Math.floor(w / n) : w / n, x0 = DY.x0 = BIG ? w - bw * n : 0, { base, amp } = DY, box = el.parentNode;
       let g = "";
       D.forEach((d, i) => {
-        const x = i * bw + 2, dd = new Date(d.date + "T12:00");
-        g += `<text x="${(x + (bw - 4) / 2).toFixed(1)}" y="${base + 13}" text-anchor="middle" font-size="11" fill="var(--ink2)">${dd.getDate()}</text>`;
-        if (i === 0 || dd.getDate() === 1) g += `<text x="${x.toFixed(1)}" y="${base + 27}" font-size="11" fill="var(--ink2)">${dd.toLocaleString("en-US", { month: "long" })}</text>`;
+        const x = x0 + i * bw + 2, dd = new Date(d.date + "T12:00");
+        g += `<text x="${(x + (bw - 4) / 2).toFixed(1)}" y="${base + S(13)}" text-anchor="middle" font-size="${FS}" fill="var(--ink2)">${dd.getDate()}</text>`;
+        if (i === 0 || dd.getDate() === 1) g += `<text x="${x.toFixed(1)}" y="${base + S(27)}" font-size="${FS}" fill="var(--ink2)">${dd.toLocaleString("en-US", { month: "long" })}</text>`;
       });
       g += `<line x1="0" y1="${base}" x2="${w}" y2="${base}" stroke="var(--rule)"/>`;
       el.innerHTML = g;
@@ -947,17 +1033,17 @@
       // the notes carry a paper halo: today's sits beside its bar, over yesterday's, and
       // on a short bar it rides just above the base line (seen just after midnight)
       const halo = `stroke="var(--paper)" stroke-width="3" stroke-linejoin="round" paint-order="stroke"`;
-      DY.avgL = sprite(box, 4.5 * bw, -12, 160, 16, `<text x="${(4.5 * bw).toFixed(1)}" y="0" font-size="11" fill="var(--ink2)" ${halo}></text>`);
+      DY.avgL = sprite(box, 4.5 * bw, -S(12), S(160), S(16), `<text x="${(4.5 * bw).toFixed(1)}" y="0" font-size="${FS}" fill="var(--ink2)" ${halo}></text>`);
       // a bar is drawn full height (70) down to the base line's top edge and scaled
       // from its foot; the line itself is drawn below, in #days
       DY.bars = D.map((d, i) => {
-        const last = i === liveIdx, b = sprite(box, i * bw + 2, base - 70, bw - 4, 69.5,
-          `<rect x="${(i * bw + 2).toFixed(1)}" y="${base - 70}" width="${(bw - 4).toFixed(1)}" height="69.5" fill="${last ? "var(--claret)" : "var(--ink2)"}" opacity="${last ? 1 : 0.55}"/>`);
+        const last = i === liveIdx, b = sprite(box, x0 + i * bw + 2, base - amp, bw - 4, amp - 0.5,
+          `<rect x="${(x0 + i * bw + 2).toFixed(1)}" y="${base - amp}" width="${(bw - 4).toFixed(1)}" height="${amp - 0.5}" fill="${last ? "var(--claret)" : "var(--ink2)"}" opacity="${last ? 1 : 0.55}"/>`);
         b.style.transformOrigin = "50% 100%";
         return b;
       });
-      DY.todayL = sprite(box, -160, -12, 160, 16, `<text x="0" y="0" text-anchor="end" font-size="11" font-weight="600" fill="var(--claret)" ${halo}></text>`);
-      DY.bestL = sprite(box, -80, -12, 160, 16, `<text x="0" y="0" text-anchor="middle" font-size="11" fill="var(--ink)" ${halo}></text>`);
+      DY.todayL = sprite(box, -S(160), -S(12), S(160), S(16), `<text x="0" y="0" text-anchor="end" font-size="${FS}" font-weight="600" fill="var(--claret)" ${halo}></text>`);
+      DY.bestL = sprite(box, -S(80), -S(12), S(160), S(16), `<text x="0" y="0" text-anchor="middle" font-size="${FS}" fill="var(--ink)" ${halo}></text>`);
       DY.todayN = num(DY.todayL.firstChild, (v) => si(v) + " today");
       DY.idx = liveIdx; DY.D = D;
     }
@@ -968,27 +1054,27 @@
     text($("d14"), `${si(D.reduce((a, d, i) => a + (i === liveIdx ? live : d.out), 0))} in 14 days`);
   }
   function layDays(liveV) {
-    const D = DY.D, n = D.length, w = DY.w, bw = w / n, base = 82;
+    const D = DY.D, n = D.length, { bw, x0, base, amp } = DY;
     const vals = D.map((d, i) => (i === DY.idx && liveV != null ? liveV : d.out));
-    const mx = Math.max(...vals, 1), sc = (v) => (v / mx) * 70, avg = vals.reduce((a, b) => a + b, 0) / n;
-    vals.forEach((v, i) => tf(DY.bars[i], `scaleY(${((Math.max(1.5, sc(v)) - 0.5) / 69.5).toFixed(4)})`));
+    const mx = Math.max(...vals, 1), sc = (v) => (v / mx) * amp, avg = vals.reduce((a, b) => a + b, 0) / n;
+    vals.forEach((v, i) => tf(DY.bars[i], `scaleY(${((Math.max(1.5, sc(v)) - 0.5) / (amp - 0.5)).toFixed(4)})`));
     const ay = base - sc(avg);
     tf(DY.avg, `translateY(${ay.toFixed(2)}px)`); tf(DY.avgL, `translateY(${px(ay - 4)}px)`); text(DY.avgL.firstChild, `average ${si(avg)}`);
     if (DY.idx >= 0) {
       // beside the top of its bar; a bar too short for that has its note above both
       // the bar and the average line, never struck through by the line or down among
       // the dates
-      const x = DY.idx * bw + 2, h = Math.max(1.5, sc(vals[DY.idx]));
-      tf(DY.todayL, `translate(${px(x - 4)}px,${px(h >= 16 ? base - h + 10 : Math.min(base - h, ay) - 5)}px)`);
+      const x = x0 + DY.idx * bw + 2, h = Math.max(1.5, sc(vals[DY.idx]));
+      tf(DY.todayL, `translate(${px(x - 4)}px,${px(h >= 16 * U ? base - h + 10 * U : Math.min(base - h, ay) - 5)}px)`);
     }
     // the biggest earlier day carries its figure
     const prior = vals.slice(0, DY.idx >= 0 ? DY.idx : n), bi = prior.indexOf(Math.max(...prior));
     if (bi >= 0) {
-      tf(DY.bestL, `translate(${px(bi * bw + 2 + (bw - 4) / 2)}px,${px(base - sc(prior[bi]) - 4)}px)`);
+      tf(DY.bestL, `translate(${px(x0 + bi * bw + 2 + (bw - 4) / 2)}px,${px(base - sc(prior[bi]) - 4)}px)`);
       text(DY.bestL.firstChild, si(prior[bi]));
     }
   }
-  const MX = { el: $("matrix"), w: 0, sig: null };
+  const MX = { el: $("matrix"), w: 0, ch: 12.2, sig: null };
   function matrix(s, A) {
     const M = A.hour_matrix;
     if (!M || !MX.w) return;
@@ -1001,46 +1087,46 @@
     const sig = JSON.stringify(M.out) + key;
     if (sig === MX.sig) return;
     MX.sig = sig;
-    const w = MX.w, ox = 30, cw = (w - ox) / 24, ch = 12.2, mm = Math.max(1, ...M.out.flat());
+    const w = MX.w, ox = S(30), cw = BIG ? Math.floor((w - ox) / 24) : (w - ox) / 24, ch = MX.ch, mid = BIG ? ch / 2 : 6.5, mm = Math.max(1, ...M.out.flat());
     let g = "", best = [0, 0, 0];
     M.out.forEach((rowV, r) => {
-      g += `<text x="0" y="${(r * ch + 10).toFixed(1)}" font-size="11" fill="${r === row ? "var(--claret)" : "var(--ink2)"}">${M.rows[r]}</text>`;
+      g += `<text x="0" y="${(r * ch + mid + 3.5 * U).toFixed(1)}" font-size="${FS}" fill="${r === row ? "var(--claret)" : "var(--ink2)"}">${M.rows[r]}</text>`;
       rowV.forEach((v, c) => {
         if (v > best[0]) best = [v, r, c];
         const rr = v ? 0.8 + Math.sqrt(v / mm) * (Math.min(cw, ch) / 2 - 0.5) : 0.55;
-        g += `<circle cx="${(ox + c * cw + cw / 2).toFixed(1)}" cy="${(r * ch + 6.5).toFixed(1)}" r="${rr.toFixed(2)}" fill="${r === row ? "var(--claret)" : "var(--ink)"}" opacity="${v ? 0.85 : 0.25}"/>`;
+        g += `<circle cx="${(ox + c * cw + cw / 2).toFixed(1)}" cy="${(r * ch + mid).toFixed(1)}" r="${rr.toFixed(2)}" fill="${r === row ? "var(--claret)" : "var(--ink)"}" opacity="${v ? 0.85 : 0.25}"/>`;
       });
     });
     // the hour he is in, ringed
-    g += `<circle cx="${(ox + hr * cw + cw / 2).toFixed(1)}" cy="${(row * ch + 6.5).toFixed(1)}" r="${(Math.min(cw, ch) / 2 + 0.4).toFixed(2)}" fill="none" stroke="var(--claret)" stroke-width="1.1"/>`;
-    for (const hh of [0, 6, 12, 18]) g += `<text x="${(ox + hh * cw + cw / 2).toFixed(1)}" y="${(7 * ch + 13).toFixed(1)}" text-anchor="middle" font-size="11" fill="var(--ink2)">${hourLbl(hh)}</text>`;
-    g += `<text x="0" y="${(7 * ch + 28).toFixed(1)}" font-size="11" fill="var(--ink2)">largest dot ${si(mm)}; today in ${edition === "night" ? "vermilion" : "claret"}, this hour ringed</text>`;
+    g += `<circle cx="${(ox + hr * cw + cw / 2).toFixed(1)}" cy="${(row * ch + mid).toFixed(1)}" r="${(Math.min(cw, ch) / 2 + 0.4).toFixed(2)}" fill="none" stroke="var(--claret)" stroke-width="1.1"/>`;
+    for (const hh of [0, 6, 12, 18]) g += `<text x="${(ox + hh * cw + cw / 2).toFixed(1)}" y="${(7 * ch + S(13)).toFixed(1)}" text-anchor="middle" font-size="${FS}" fill="var(--ink2)">${hourLbl(hh)}</text>`;
+    g += `<text x="0" y="${(7 * ch + S(28)).toFixed(1)}" font-size="${FS}" fill="var(--ink2)">largest dot ${si(mm)}; today in ${edition === "night" ? "vermilion" : "claret"}, this hour ringed</text>`;
     MX.el.innerHTML = g;
     text($("mxPeak"), best[0] ? `peak ${M.rows[best[1]]} ${hourLbl(best[2])}` : "");
   }
-  const MI = { el: $("mix"), w: 0, sig: null, rows: null, vals: null };
+  const MI = { el: $("mix"), w: 0, n: 6, rh: 16.5, sig: null, rows: null, vals: null };
   // names in #mix; each bar and its figure are sprites, scaled and moved on the compositor
   function mix(A) {
     if (!A.spawns || !MI.w || A === MI.A) return;
     MI.A = A;
-    const all = Object.entries(A.spawns.d14 || {}).sort((p, q) => q[1] - p[1]), list = all.slice(0, 6);
+    const all = Object.entries(A.spawns.d14 || {}).sort((p, q) => q[1] - p[1]), list = all.slice(0, MI.n);
     const sig = JSON.stringify(list) + MI.w;
     if (sig === MI.sig) return;
     MI.sig = sig;
-    const w = MI.w, tot = all.reduce((a, [, v]) => a + v, 0), bwMax = w - 136, box = MI.el.parentNode;
+    const w = MI.w, tot = all.reduce((a, [, v]) => a + v, 0), bwMax = w - S(136), nx = S(102), rh = MI.rh, up = BIG ? Math.round((rh - S(9)) / 2) : 4, box = MI.el.parentNode;
     text($("mixTot"), int(tot));
     if (!MI.rows) {
       MI.rows = [];
-      for (let i = 0; i < 6; i++) {
-        const y = i * 16.5;
-        const name = svg("text", { x: 0, y: y + 12, "font-size": 11 }, MI.el);
-        const bar = sprite(box, 102, y + 4, bwMax, 9, `<rect x="102" y="${y + 4}" width="${bwMax}" height="9"/>`);
+      for (let i = 0; i < MI.n; i++) {
+        const y = i * rh;
+        const name = svg("text", { x: 0, y: y + up + S(8), "font-size": FS }, MI.el);
+        const bar = sprite(box, nx, y + up, bwMax, S(9), `<rect x="${nx}" y="${y + up}" width="${bwMax}" height="${S(9)}"/>`);
         bar.style.transformOrigin = "0 0";
-        const val = sprite(box, 107, y, 80, 16, `<text x="107" y="${y + 12}" font-size="11" fill="var(--ink)"></text>`);
+        const val = sprite(box, nx + 5, y + up - S(4), S(80), S(16), `<text x="${nx + 5}" y="${y + up + S(8)}" font-size="${FS}" fill="var(--ink)"></text>`);
         MI.rows.push({ name, bar, rect: bar.firstChild, val, n: num(val.firstChild, int) });
       }
       // a footnote, a row and a half below the last bar rather than crowding it
-      MI.note = svg("text", { x: 0, y: 6 * 16.5 + 17, "font-size": 11, fill: "var(--claret)" }, MI.el);
+      MI.note = svg("text", { x: 0, y: MI.n * rh + S(17), "font-size": FS, fill: "var(--claret)" }, MI.el);
     }
     const mmax = list.length ? list[0][1] : 1;
     MI.rows.forEach((r, i) => {
@@ -1063,7 +1149,7 @@
   const MEM_PARTS = [["wired", 1], ["active", 0.75], ["compressed", 0.5], ["cached", 0.22], ["free", 0.08]];
   const MB = { el: $("memBar"), w: 0, rects: [], labels: [], at: [] };
   const CORES = 10, CORE_S = 45;
-  const CR = { el: $("cores"), w: 0, built: false, n: 0 };
+  const CR = { el: $("cores"), w: 0, base: 36, built: false, n: 0 };
   // Load, in five inks (--load0 calm … --load4 over; index.html). A core by % busy: under
   // 25, 50, 75, 90, then over. Memory by the feed's pressure first (critical is over, warn
   // is heavy, as Activity Monitor's graph), then, at normal pressure, by used/total: macOS
@@ -1119,15 +1205,15 @@
       const box = MB.el.parentNode;
       // the whole of memory as a hairline frame: what the five parts leave over (the
       // kernel's other pages) reads as the unfilled end, not as a bar that stops short
-      MB.el.innerHTML = `<rect x=".5" y=".5" width="${w - 1}" height="9" fill="none" stroke="var(--hair)"/>`;
+      MB.el.innerHTML = `<rect x=".5" y=".5" width="${w - 1}" height="${S(10) - 1}" fill="none" stroke="var(--hair)"/>`;
       MEM_PARTS.forEach(([k, op]) => {
         // what counts as used (wired, active, compressed) is printed in the load ink
         const ink = k === "cached" || k === "free" ? "var(--ink)" : "var(--load0)";
-        const r = sprite(box, 0, 0, w, 10, `<rect x="0" y="0" width="${w}" height="10" fill="${ink}" opacity="${op}"/>`);
+        const r = sprite(box, 0, 0, w, S(10), `<rect x="0" y="0" width="${w}" height="${S(10)}" fill="${ink}" opacity="${op}"/>`);
         r.style.transformOrigin = "0 0";
         MB.rects.push(r);
         const end = k === "free";
-        MB.labels.push(sprite(box, end ? -200 : 0, 12, 200, 16, `<text x="0" y="24" font-size="11" fill="var(--ink2)"${end ? ' text-anchor="end"' : ""}></text>`));
+        MB.labels.push(sprite(box, end ? -S(200) : 0, S(12), S(200), S(16), `<text x="0" y="${S(24)}" font-size="${FS}" fill="var(--ink2)"${end ? ' text-anchor="end"' : ""}></text>`));
       });
     }
     // A segment moves only when an edge has travelled a whole CSS pixel (two device
@@ -1146,8 +1232,8 @@
       tf(MB.rects[i], `translateX(${at[0]}px) scaleX(${(at[1] / w).toFixed(5)})`);
       // label each part under itself; free sits at the right edge; anything that
       // would collide with the label before it stays unlabelled
-      const s = `${k} ${r1(v)}`, lw = s.length * 5.6, lx = isFree ? w : at[0];
-      const fits = isFree ? w - lw > lastEnd + 8 : bw > 40 && x > lastEnd + 8 && x + lw < w - 52;
+      const s = `${k} ${r1(v)}`, lw = s.length * 5.6 * U, lx = isFree ? w : at[0];
+      const fits = isFree ? w - lw > lastEnd + 8 : bw > 40 && x > lastEnd + 8 && x + lw < w - 52 * U;
       tf(MB.labels[i], `translateX(${px(lx)}px)`);
       text(MB.labels[i].firstChild, fits ? s : "");
       if (fits && !isFree) lastEnd = x + lw;
@@ -1157,7 +1243,7 @@
   function coreCharts(s, cores) {
     const w = CR.w, n = Math.min(CORES, cores.length);
     if (!w || !n) return;
-    const gap = 10, cw = (w - (n - 1) * gap) / n, base = 36, ch = 32;
+    const gap = S(10), cw = BIG ? Math.floor((w - (n - 1) * gap) / n) : (w - (n - 1) * gap) / n, base = CR.base, ch = base - 4;
     // base lines, rules, numbers and figures in #cores; the ten curves on one sliding sprite
     if (!CR.built || CR.n !== n) {
       CR.built = true; CR.n = n; CR.el.innerHTML = "";
@@ -1169,12 +1255,12 @@
       // the bounding box of everything changed that line, from the headline down to the
       // close. On a layer of their own they are one small strip.
       const row = document.createElement("div");
-      row.className = "cfs"; box.appendChild(row);
+      row.className = "cfs"; if (BIG) row.style.top = base + 3 + "px"; box.appendChild(row);
       for (let c = 0; c < n; c++) {
         const x0 = c * (cw + gap);
         svg("line", { x1: x0, y1: base, x2: x0 + cw, y2: base, stroke: "var(--ink)" }, CR.el);
         // a hairline in the gutter, from the strip's top to under its figure
-        if (c) svg("line", { x1: x0 - gap / 2, y1: 2, x2: x0 - gap / 2, y2: base + 16, stroke: "var(--hair)" }, CR.el);
+        if (c) svg("line", { x1: x0 - gap / 2, y1: 2, x2: x0 - gap / 2, y2: base + S(16), stroke: "var(--hair)" }, CR.el);
         // the core and its figure: a box as wide as the strip, the figure right-aligned
         // in the rest of it, so "7%" to "14%" never moves its box (an end-anchored SVG
         // text does move: its box is its text)
@@ -1280,7 +1366,7 @@
     gpu: num($("cGpu"), (v) => Math.round(v) + "%"), mem: num($("cMem"), fx(1, " GB")),
     swap: num($("cSwap"), (v) => v.toFixed(v >= 10 ? 1 : 2) + " GB"),
     rx: num($("cRx"), rate), tx: num($("cTx"), rate), disk: num($("cDisk"), (v) => Math.round(v) + " GB free"),
-    load: num($("cLoad"), fx(2)), batt: num($("cBatt"), (v) => Math.round(v) + "%"),
+    load: num($("cLoad"), fx(2)), rd: num($("cRd"), rate), wr: num($("cWr"), rate), batt: num($("cBatt"), (v) => Math.round(v) + "%"),
   };
   // a change: the figure in its slot, the drawn triangle at the slot's left edge
   function delta(el, d, f) {
@@ -1299,9 +1385,77 @@
     if (H.length > 1) delta($("cWeekD"), Math.round(H[H.length - 1][2] - H[H.length - 2][2]), String); else text($("cWeekD"), "");
     C.cpu.set(Y.cpu); C.gpu.set(Y.gpu); C.mem.set(Y.mem.used / GB); C.swap.set(Y.swap / GB);
     C.rx.set(Y.net.rx_bps); C.tx.set(Y.net.tx_bps); C.disk.set(Y.disk.free / 1e9); C.load.set(Y.load[0]);
+    if (BIG) { C.rd.set(Y.disk.read_bps); C.wr.set(Y.disk.write_bps); }
     const bt = Y.batt || {};
     C.batt.set(bt.pct);
     text($("cBattN"), bt.pct == null ? "" : bt.charging ? ", charging" : bt.ac ? ", on power" : bt.mins_left ? ", " + hm(bt.mins_left) + " left" : "");
+  }
+
+  // ======================================================================
+  // what only the monitor has room for: the wire, the fortnight in figures, the busiest
+  // ======================================================================
+  // Rows are made once, in the number their box holds, and written in place.
+  const NEWS = { key: null, rows: [], n: 7 };
+  const WHAT = {
+    done: (e) => [e.n > 1 ? `${word(e.n)} turns finished` : "a turn finished"],
+    fail: (e) => ["the turn failed" + (e.detail ? `: ${e.detail}` : ""), 1],
+    ask: (e) => { const d = /^perm\S*\s+(\S+)/.exec(e.detail || ""); return [d ? `asked to use ${d[1]}` : "asked you a question", 1]; },
+    remind: (e) => { const d = /\d+/.exec(e.detail || ""); return [d && +d[0] > 1 ? `reminded you, ${d[0]} times now` : "reminded you"]; },
+    answered: (e) => { const d = /after\s+(\d+)\s*s/.exec(e.detail || ""); return [d ? `you answered after ${F.span(+d[1])}` : "you answered"]; },
+    agent_start: (e) => [`sent out ${String(e.detail || "an agent").replace(":", ",")}`],
+    agent_done: (e) => [`${String(e.detail || "an agent").replace(":", " is back,")}`],
+  };
+  function news(s) {
+    const ev = s.claude.events || [], today = isoDay(s.t);
+    if (ev === NEWS.ev && today === NEWS.today && NEWS.key) return;
+    NEWS.ev = ev; NEWS.today = today; NEWS.key = 1;
+    const box = $("news");
+    if (!NEWS.rows.length) {
+      box.className = "news";
+      for (let i = 0; i < NEWS.n; i++) {
+        const row = document.createElement("div"), at = cell(), what = cell(), who = document.createElement("b"), t = document.createTextNode("");
+        what.append(who, t); row.append(at, what); box.appendChild(row); NEWS.rows.push({ row, at, who, t });
+      }
+    }
+    const list = ev.slice(-NEWS.n).reverse();
+    NEWS.rows.forEach((r, i) => {
+      const e = list[i], [w, hot] = e ? (WHAT[e.kind] || (() => [e.kind]))(e) : [""];
+      text(r.at, e ? (sameDay(e.t, s.t) ? "" : local(e.t).toLocaleDateString("en-US", { weekday: "short" }) + " ") + F.clock(e.t) : i ? "" : "Nothing yet");
+      text(r.who, e ? e.name : ""); const v = e ? ", " + w : ""; if (r.t.data !== v) r.t.data = v;
+      r.row.classList.toggle("alert", !!hot);
+    });
+    text($("newsN"), ev.length > 1 ? `newest first, since ${sameDay(ev[0].t, s.t) ? "" : dayShort(ev[0].t) + ", "}${F.clock(ev[0].t)}` : "");
+  }
+  // a ruled list: a label and its figure, a row each, made once
+  function ruled(box, n) {
+    return Array.from({ length: n }, () => {
+      const e = document.createElement("div"), a = cell(), b = cell();
+      e.className = "kv"; e.append(a, b); box.appendChild(e);
+      return (k, v) => { text(a, k); text(b, v); };
+    });
+  }
+  const FIG = { A: null, rows: null };
+  function figures(s) {
+    const A = s.analytics;
+    if (!A || A === FIG.A) return;
+    FIG.A = A;
+    if (!FIG.rows) FIG.rows = ruled($("figures"), 5);
+    const w = A.ask_wait || {}, c = A.concurrency || {}, p = A.prompts || {}, f = A.fails || {}, v = (x, g = int) => (x == null ? "–" : g(x));
+    [[`Your answer, median of ${v(w.count)}`, w.count ? F.span(w.median_s) : "–"], ["Nine in ten within", w.count ? F.span(w.p90_s) : "–"],
+      ["Sessions at once", c.max == null ? "–" : `${v(c.median)}, at most ${v(c.max)}`], ["Prompts", `${v(p.d14)}, today ${v(p.today)}`],
+      ["Turns that failed", `${v(f.d14)}, today ${v(f.today)}`]].forEach(([k, x], i) => FIG.rows[i](k, x));
+  }
+  // what the machine is busy with. The feed lists the five of each; the rows are fixed and the
+  // names change places, at most once a second
+  const TOP = { sec: null, cpu: null, mem: null };
+  function busiest(s) {
+    const sec = Math.floor(s.t);
+    if (sec === TOP.sec) return;
+    TOP.sec = sec;
+    if (!TOP.cpu) { TOP.cpu = ruled($("topCpu"), 5); TOP.mem = ruled($("topMem"), 5); }
+    const c = s.sys.top_cpu || [], m = s.sys.top_mem || [];
+    TOP.cpu.forEach((row, i) => row(c[i] ? c[i][0] : "", c[i] ? c[i][1].toFixed(1) + "%" : ""));
+    TOP.mem.forEach((row, i) => row(m[i] ? m[i][0] : "", m[i] ? (m[i][1] >= 1e9 ? (m[i][1] / 1e9).toFixed(1) + " GB" : Math.round(m[i][1] / 1e6) + " MB") : ""));
   }
 
   // ======================================================================
@@ -1389,12 +1543,25 @@
   let dirty = true;
   function measure() {
     REM = parseFloat(getComputedStyle(root).fontSize) || 16;
-    LC.w = fit(LC.el, 146); SB.w = fit(SB.el, 40); OC.w = fit(OC.el, 112);
-    DY.w = fit(DY.el, 112); MX.w = fit(MX.el, 118); MI.w = fit(MI.el, 118);
-    MB.w = fit(MB.el, 30); CR.w = fit(CR.el, 52);
+    DPR = Math.min(2, window.devicePixelRatio || 1);
+    BIG = K.size === "monitor"; FS = BIG ? Math.max(12, Math.round(0.7 * REM)) : 11; U = FS / 11;
+    for (const id of ["sessT", "agT", "repoT"]) { const e = $(id), c = getComputedStyle(e); e.__m = { rh: parseFloat(c.getPropertyValue("--rhM")) * REM, n: +c.getPropertyValue("--slotsM") }; }
+    // how deep each chart is, and where its base line stands: on a monitor in rem (its depth is
+    // what the page leaves it), on the MacBook in points
+    const deep = (el, big, pt) => { const h = BIG ? rem(big) : pt; return [fit(el, h), h]; };
+    [LC.w, LC.h] = deep(LC.el, 10, 146); [SB.w] = deep(SB.el, 2.6, 40);
+    [OC.w, OC.h] = deep(OC.el, 8.6, 112); OC.base = OC.h - S(18); OC.amp = OC.base - S(8);
+    { const [w, h] = deep(DY.el, 13.8, 112); DY.w = w; DY.base = h - S(30); DY.amp = DY.base - S(12); }
+    { const [w, h] = deep(MX.el, 10.6, 118); MX.w = w; MX.ch = BIG ? Math.floor((h - S(32)) / 7) : 12.2; }
+    { const [w, h] = deep(MI.el, 10.6, 118); MI.w = w; MI.n = BIG ? 7 : 6; MI.rh = BIG ? Math.floor((h - S(20)) / 7) : 16.5; }
+    [MB.w] = deep(MB.el, 1.9, 30);
+    { const [w, h] = deep(CR.el, 4.4, 52); CR.w = w; CR.base = h - S(16); }
     // every width the update path needs is read here, never between writes
     CAL.avail = CAL.el.parentNode.clientWidth;
     VG.w = Math.round($("vig").clientWidth); VG.h = Math.round($("vig").clientHeight);
+    // the plate is engraved for one about 190 pt deep; a larger one is the same plate, cut larger
+    VG.s = BIG ? VG.h / 190 : 1;
+    if (BIG) { const c = $("sessT").querySelector(".th .mo + .mo"); SP.w = Math.round(c.clientWidth - rem(1.6)); SP.h = rem(1.2); }
     { const p = $("earA"); EAR.room = Math.max(24, Math.floor(p.clientWidth / (parseFloat(getComputedStyle(p).fontSize) * 0.5))); }
     LC.sig = SB.sig = OC.sig = DY.sig = MX.sig = MI.sig = CAL.sig = null;
     CAL.G = MX.A = MI.A = SB.A = DY.A = CR.sec = null;
@@ -1404,10 +1571,12 @@
     MB.rects = []; MB.labels = []; MB.at = [];
     MI.rows = null; MI.el.innerHTML = "";
     CR.built = false;
+    if (BIG) { NEWS.key = null; FIG.A = null; }
     for (const l of [earHed, leadHed, leadDeck, deskHed, condL, outHed, ghHed, ghDeck, macHed]) l.refit();
     dirty = false;
   }
-  addEventListener("resize", () => { dirty = true; });
+  // another display, or the same one with another resolution: laid out anew at once
+  K.onSize(() => { dirty = true; if (K.state) render(K.state, null); });
   if (document.fonts) document.fonts.ready.then(() => { dirty = true; if (K.state) render(K.state, null); });
 
   // the period readout: btop's corner. The dot pulses once per update; a change of
@@ -1460,6 +1629,7 @@
     if (newMin || s.github !== p.github) run(commits, s);
     if (newMin || tok || an) run(fortnight, s);
     run(machine, s); run(close, s);
+    if (BIG) { run(news, s); run(figures, s); run(busiest, s); }
   }
   K.on((s, prev) => {
     render(s, prev);
