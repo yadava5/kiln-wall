@@ -29,6 +29,32 @@
   // "Weather and sky are never fabricated"). Dark at noon is a bright day behind dark tiles.
   if (pinOf() === "dark" || pinOf() === "light") root.dataset.theme = pinOf();
 
+  // ---------- the two boards ----------
+  // On the MacBook every size here is a page point. On a monitor (Kiln.size) the board is composed
+  // on a sheet of 1920 x 1080 units, K page px each (--u in monitor.css). A chart is drawn in
+  // units on a sheet of its own size and its viewBox brings it to size, so a line of type is set
+  // at the size it is shown. AX is a chart label in units: 11, but never under 12 px on the page.
+  // Each chart is made for the board it stands on (make*) and made again when the page changes.
+  let BIG = false, K = 1, AX = 11;
+  function measure() {
+    BIG = Kiln.size === "monitor";
+    K = BIG ? Math.min(innerWidth / 1920, innerHeight / 1080) : 1;
+    AX = BIG ? Math.max(11, 12 / K) : 11;
+    if (BIG) root.style.setProperty("--ax", +AX.toFixed(2) + "px"); else root.style.removeProperty("--ax");
+  }
+  measure();
+  const u = (v) => `calc(${v} * var(--u))`;            // a CSS length
+  const px = (v) => (BIG ? Math.round(v * K) : v);      // whole page px, for a row's transform
+  const wide = (chars, each) => (chars * each * AX) / 11;   // what a chart label takes, in units
+  function sheet(id, W, H) {
+    const g = $(id);
+    g.replaceChildren();
+    g.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    g.setAttribute("width", W); g.setAttribute("height", H);
+    g.style.width = BIG ? u(W) : ""; g.style.height = BIG ? u(H) : "";
+    return g;
+  }
+
   const WEEK = 7 * 86400;
   const MODEL = (m) => {
     const k = m && String(m).match(/claude-([a-z]+)/);
@@ -181,9 +207,9 @@
   // =====================================================================================
   // A: weekly limit
   // =====================================================================================
-  const wk = (() => {
+  const makeWeek = () => {
     // pl 34: the "100%" label ends at pl - 6, so it starts on the tile's text edge instead of 5 px left of it
-    const g = $("wk-svg"), W = 434, H = 104, pl = 34, pt = 18, pb = 18;
+    const W = BIG ? 561 : 434, H = BIG ? 142 : 104, g = sheet("wk-svg", W, H), pl = 34, pt = 18, pb = 18;
     const x = (s) => pl + Math.max(0, Math.min(1, s / WEEK)) * (W - pl);
     const y = (p) => pt + (1 - Math.max(0, Math.min(100, p)) / 100) * (H - pt - pb);
     const days = [];
@@ -213,7 +239,8 @@
       burn: num($("wk-burn"), { fmt: (v) => v.toFixed(1) }),
       headPct: null, pathKey: "",
     };
-  })();
+  };
+  let wk = makeWeek();
 
   function weekly(s) {
     const L = s.claude.limits || {}, sd = L.seven_day || {}, t = s.t;
@@ -313,28 +340,29 @@
   // =====================================================================================
   // B: needs you
   // =====================================================================================
-  const nd = (() => {
-    const g = $("nd-svg"), W = 434, H = 46, pl = 4, pr = 4, LO = Math.log10(60), HI = Math.log10(36000);
+  const makeNeeds = () => {
+    const W = BIG ? 618 : 434, H = BIG ? 54 : 46, ln = BIG ? 25 : 20, g = sheet("nd-svg", W, H), pl = 4, pr = 4, LO = Math.log10(60), HI = Math.log10(36000);
     const lx = (s) => pl + ((Math.log10(Math.max(60, Math.min(36000, s))) - LO) / (HI - LO)) * (W - pl - pr);
-    svg("line", { x1: pl, x2: W - pr, y1: 20, y2: 20, style: "stroke:var(--track)", "stroke-width": 6, "stroke-linecap": "round" }, g);
-    const band = svg("line", { y1: 20, y2: 20, style: "stroke:var(--calm)", "stroke-opacity": 0.45, "stroke-width": 6, "stroke-linecap": "round" }, g);
+    svg("line", { x1: pl, x2: W - pr, y1: ln, y2: ln, style: "stroke:var(--track)", "stroke-width": 6, "stroke-linecap": "round" }, g);
+    const band = svg("line", { y1: ln, y2: ln, style: "stroke:var(--calm)", "stroke-opacity": 0.45, "stroke-width": 6, "stroke-linecap": "round" }, g);
     for (const [s, l] of [[60, "1 m"], [600, "10 m"], [3600, "1 h"], [36000, ""]]) {
-      svg("line", { x1: lx(s), x2: lx(s), y1: 26, y2: 30, style: "stroke:var(--ref)" }, g);
+      svg("line", { x1: lx(s), x2: lx(s), y1: ln + 6, y2: ln + 10, style: "stroke:var(--ref)" }, g);
       if (l) svg("text", { x: lx(s), y: H - 2, "text-anchor": s === 60 ? "start" : "middle", class: "axis" }, g).textContent = l;
     }
     // this wait, live: an amber run from 1 m to now, under the marks
-    const wait = svg("line", { x1: lx(60), x2: lx(60), y1: 20, y2: 20, style: "stroke:var(--amber)", "stroke-width": 6, "stroke-linecap": "round", class: "wait-run" }, g);
-    const med = svg("circle", { cy: 20, r: 4.5, style: "fill:var(--calm)" }, g);
-    const medT = svg("text", { y: 9, class: "axis hi" }, g);
-    const p90 = svg("circle", { cy: 20, r: 4.5, style: "fill:var(--idle)" }, g);
-    const p90T = svg("text", { y: 9, class: "axis hi" }, g);
-    const max = svg("circle", { cy: 20, r: 3.5, fill: "none", style: "stroke:var(--idle)", "stroke-width": 1.5 }, g);
+    const wait = svg("line", { x1: lx(60), x2: lx(60), y1: ln, y2: ln, style: "stroke:var(--amber)", "stroke-width": 6, "stroke-linecap": "round", class: "wait-run" }, g);
+    const med = svg("circle", { cy: ln, r: 4.5, style: "fill:var(--calm)" }, g);
+    const medT = svg("text", { y: ln - 11, class: "axis hi" }, g);
+    const p90 = svg("circle", { cy: ln, r: 4.5, style: "fill:var(--idle)" }, g);
+    const p90T = svg("text", { y: ln - 11, class: "axis hi" }, g);
+    const max = svg("circle", { cy: ln, r: 3.5, fill: "none", style: "stroke:var(--idle)", "stroke-width": 1.5 }, g);
     const maxT = svg("text", { x: W - pr, y: H - 2, "text-anchor": "end", class: "axis" }, g);
-    const last = svg("line", { y1: 13, y2: 27, style: "stroke:var(--head)", "stroke-width": 2 }, g);
-    const waitHead = svg("circle", { cy: 20, r: 5.5, style: "fill:var(--amber);stroke:var(--tile)", "stroke-width": 2, class: "wait-run" }, g);
+    const last = svg("line", { y1: ln - 7, y2: ln + 7, style: "stroke:var(--head)", "stroke-width": 2 }, g);
+    const waitHead = svg("circle", { cy: ln, r: 5.5, style: "fill:var(--amber);stroke:var(--tile)", "stroke-width": 2, class: "wait-run" }, g);
     return { W, lx, band, wait, med, medT, p90, p90T, max, maxT, last, waitHead, mode: null, wx: null, box: $("B"),
       n: num($("nd-n"), { snap: true }) };
-  })();
+  };
+  let nd = makeNeeds();
 
   // the newest ask in the event log, and the answer that followed it in the same session
   function lastAsk(ev) {
@@ -373,10 +401,13 @@
       const mt = `median ${fmt.dur(aw.median_s)}`, pt = `9 in 10 within ${fmt.dur(aw.p90_s)}`;
       txt(nd.medT, mt); txt(nd.p90T, pt); txt(nd.maxT, `slowest ${fmt.dur(aw.max_s)}`);
       // keep the two labels apart: centred when there is room, pushed outward when not
-      const mw = mt.length * 6.1, pw = pt.length * 6.1, mx = lx(aw.median_s), px = lx(aw.p90_s);
+      const mw = wide(mt.length, 6.1), pw = wide(pt.length, 6.1), mx = lx(aw.median_s), px = lx(aw.p90_s);
       let mA = "middle", mX = mx, pA = "middle", pX = px;
       if (mx + mw / 2 + 10 > px - pw / 2) { mA = "end"; mX = mx + 6; pA = "start"; pX = Math.max(px - 6, mX + 10); }
       if (mA === "middle" && mX - mw / 2 < 0) { mA = "start"; mX = 0; }
+      // pushed outward at the strip's left end (a median of seconds) it ran off the tile: it
+      // starts at the edge instead, and the other label after it. (The MacBook's strip still does.)
+      if (BIG && mA === "end" && mX - mw < 0) { mA = "start"; mX = 0; pX = Math.max(pX, mw + 14); }
       if (pA !== "end" && pX + (pA === "middle" ? pw / 2 : pw) > nd.W) { pA = "end"; pX = nd.W; }
       attr(nd.medT, "x", mX); attr(nd.medT, "text-anchor", mA); attr(nd.p90T, "x", pX); attr(nd.p90T, "text-anchor", pA);
     }
@@ -458,9 +489,15 @@
   // =====================================================================================
   // D: sessions, keyed by sid
   // =====================================================================================
-  const SS_COLS = "1fr 74px 118px 18px", SS_ROW = 49, SS_SLOTS = 4, SS_EV = 24;
+  let SS_COLS, SS_ROW, SS_SLOTS, SS_EV, SPW, SPH;
+  function sizeSessions() {
+    SS_COLS = BIG ? `minmax(0, 1fr) ${u(84)} ${u(146)} ${u(22)}` : "1fr 74px 118px 18px";
+    [SS_ROW, SS_SLOTS, SS_EV, SPW, SPH] = BIG ? [px(52), 8, px(26), 84, 26] : [49, 4, 24, 64, 22];
+    document.querySelector("#D .ss-cols").style.gridTemplateColumns = SS_COLS;
+    $("ss-rows").style.height = SS_ROW * SS_SLOTS + "px";
+  }
+  sizeSessions();
   const SS_WORD = Object.assign({}, BG_WORD, { waiting: "waiting on you" });
-  document.querySelector("#D .ss-cols").style.gridTemplateColumns = SS_COLS;
   const ss = { rows: new Map(), n: num($("ss-n")), max: 0 };
   const td = {
     out: unum($("td-out"), $("td-out-u"), (v) => fmt.parts(v, 2)),
@@ -469,12 +506,12 @@
   };
   function ssMake(sid) {
     const row = el("div", "li", $("ss-rows"));
-    row.style.cssText = `grid-template-columns:${SS_COLS};padding:7px 0`;
-    row.innerHTML = `<div style="min-width:0"><div class="nm" style="font-size:13.5px"><span class="dot st-dot" style="margin-right:7px"></span><span class="r-name"></span></div>
-      <div class="k" style="margin:3px 0 0 15px;white-space:nowrap"><span class="bgk r-bg">bg</span><span class="r-model"></span><span class="st-ink r-state"></span> for <span class="r-for"></span></div></div>
+    row.style.cssText = `grid-template-columns:${SS_COLS};padding:${u(7)} 0`;
+    row.innerHTML = `<div style="min-width:0"><div class="nm sm"><span class="dot st-dot" style="margin-right:${u(7)}"></span><span class="r-name"></span></div>
+      <div class="k" style="margin:${u(3)} 0 0 ${u(15)};white-space:nowrap"><span class="bgk r-bg">bg</span><span class="r-model"></span><span class="st-ink r-state"></span> for <span class="r-for"></span></div></div>
       <div><div class="mn"><span class="r-ctx"></span><small class="uk r-ctxu"></small><small class="up r-ctxp"></small></div><div class="bar"><i class="fill-burn r-bar"></i></div></div>
-      <div style="display:grid;grid-template-columns:46px 1fr;gap:8px;align-items:end"><div class="mn"><span class="r-out"></span><small class="uk r-outu"></small></div>
-        <svg width="64" height="22" viewBox="0 0 64 22"><path class="r-area"/><path class="r-line" fill="none" stroke-width="1.5" stroke-linecap="round"/></svg></div>
+      <div style="display:grid;grid-template-columns:${u(BIG ? 54 : 46)} 1fr;gap:${u(8)};align-items:end"><div class="mn"><span class="r-out"></span><small class="uk r-outu"></small></div>
+        <svg width="${SPW}" height="${SPH}" viewBox="0 0 ${SPW} ${SPH}"${BIG ? ` style="width:${u(SPW)};height:${u(SPH)}"` : ""}><path class="r-area"/><path class="r-line" fill="none" stroke-width="1.5" stroke-linecap="round"/></svg></div>
       <div class="mn r-ag"></div>`;
     const q = (c) => row.querySelector("." + c);
     const r = { row, sid, y: null, gone: false, goneAt: 0, sig: null,
@@ -508,7 +545,7 @@
   };
   const EV_ST = { done: "working", fail: "failed", ask: "waiting", answered: "idle", remind: "waiting" };
   function ssEvents(s, n) {
-    const t = s.t, free = SS_SLOTS - n, cap = free > 0 ? Math.floor((free * SS_ROW - 6) / SS_EV) : 0;
+    const t = s.t, free = SS_SLOTS - n, cap = free > 0 ? Math.floor((free * SS_ROW - px(6)) / SS_EV) : 0;
     const ev = s.claude.events || [], list = [];
     for (let i = ev.length - 1; i >= 0 && list.length < cap; i--) if (EV_TEXT[ev[i].kind]) list.push(ev[i]);
     const top = n * SS_ROW;
@@ -526,7 +563,7 @@
         r = { row, y: null, gone: false, nm: row.querySelector("b"), what: row.querySelector(".ell > span"), ago: row.querySelector(".ago") };
         ssEv.rows.set(id, r);
       }
-      const ty = 5 + slot * SS_EV;
+      const ty = px(5) + slot * SS_EV;
       if (r.y !== ty) { r.y = ty; r.row.style.transform = `translateY(${ty}px)`; }
       txt(r.nm, nameOf({ sid: e.sid, name: e.name }));
       txt(r.what, EV_TEXT[e.kind](e));
@@ -583,10 +620,10 @@
       const ser = x.out_per_min || [], k = sig(ser) + ":" + peak;
       if (k !== r.sig && ser.length > 1) {
         r.sig = k;
-        const pts = ser.map((v, i) => [(i / (ser.length - 1)) * 64, 21 - ((v || 0) / peak) * 20]);
+        const pts = ser.map((v, i) => [(i / (ser.length - 1)) * SPW, SPH - 1 - ((v || 0) / peak) * (SPH - 2)]);
         const d = smoothPath(pts);
         attr(r.line, "d", d);
-        attr(r.area, "d", d + "L64,22L0,22Z");
+        attr(r.area, "d", `${d}L${SPW},${SPH}L0,${SPH}Z`);
         const live = (x.out_15m || 0) > 0;
         attr(r.line, "style", live ? "stroke:var(--cyan)" : "stroke:var(--spark-idle)");
         attr(r.area, "fill", live ? "url(#g-cyan-fill)" : "none");
@@ -604,8 +641,8 @@
   // =====================================================================================
   // E: output tokens per minute, on a time axis that ends at now
   // =====================================================================================
-  const tk = (() => {
-    const g = $("tk-svg"), W = 472, H = 140, PB = 22, SPAN = 3540;
+  const makeTokens = () => {
+    const W = BIG ? 363 : 472, H = BIG ? 182 : 140, g = sheet("tk-svg", W, H), PB = 22, SPAN = 3540;
     const gridL = [0, 1, 2].map(() => svg("line", { x1: 0, x2: W, class: "ln-grid" }, g));
     const area = svg("path", { fill: "url(#g-flow-fill)" }, g);
     const line = svg("path", { fill: "none", stroke: "url(#g-flow)", "stroke-width": 2.4, "stroke-linejoin": "round" }, g);
@@ -628,7 +665,8 @@
       // the peak label keeps the third figure
       last: unum($("tk-last"), $("tk-last-u"), (v) => (v < 50 ? ["0", ""] : v < 9950 ? [(v / 1000).toFixed(1), "k"]
         : v < 999500 ? [String(Math.round(v / 1000)), "k"] : fmt.parts(v))) };
-  })();
+  };
+  let tk = makeTokens();
   function tokens(s) {
     const ser = (s.claude.tokens || {}).out_per_min || [], t = s.t, n = ser.length;
     if (n < 3) return;
@@ -673,11 +711,11 @@
     // tile's text inset (18) rightwards in quarter-label steps, short of the grid labels' column,
     // above its line before below it: pinned at x 18 it sat on the trace (2026-11-05).
     // Start-anchored and sized for "average 88.8k" (AVW), so its digits never drag the word.
-    const pw = pl.length * 6, pkL = right ? pkX : pkX - pw, pkR = pkL + pw;
-    const AVW = 84, AVS = [];
+    const pw = wide(pl.length, 6), pkL = right ? pkX : pkX - pw, pkR = pkL + pw;
+    const AVW = wide(84, 1), AVS = [];
     for (let ax = 18; ax + AVW < W - 50; ax += AVW / 4) AVS.push([ax, 0], [ax, 1]);
     // the collision box is this label's own width (5.8 px a character on the 11 px axis face)
-    const avw = `average ${fmt.compact(mean)}`.length * 5.8;
+    const avw = wide(`average ${fmt.compact(mean)}`.length, 5.8);
     const cost = ([ax, below]) => {
       const y0 = below ? ay + 4 : ay - 15, y1 = y0 + 13;
       if (y0 < 0 || y1 > H - PB - 1) return Infinity;
@@ -708,7 +746,12 @@
   // F: agents, keyed by id, with the general-purpose flag
   // =====================================================================================
   // three slots: with eight agents out, two showed a quarter of the work
-  const AG_ROW = 47, AG_SLOTS = 3;
+  let AG_ROW, AG_SLOTS;
+  function sizeAgents() {
+    [AG_ROW, AG_SLOTS] = BIG ? [px(47), 4] : [47, 3];
+    $("ag-rows").style.height = AG_ROW * AG_SLOTS + "px";
+  }
+  sizeAgents();
   const ag = { rows: new Map(), n: num($("ag-n")), gp: num($("gp-pct")), total: num($("sp-total"), { fmt: fmt.int }), bars: [], barKey: "" };
   const agEmpty = el("div", "empty k", $("ag-rows"), "None running right now.");
   function agMake(id) {
@@ -716,10 +759,10 @@
     // two lines, each a name that takes the room left by one fixed right-hand slot: the stopwatch
     // (sized for 8:88:88) and the idle/done note. A shared column let "done 1 h ago" squeeze the
     // agent type to "general-purp…" and move it whenever the note changed width.
-    row.style.cssText = "grid-template-columns:minmax(0,1fr) 50px;grid-template-rows:auto auto;gap:2px 8px;padding:6px 0";
-    row.innerHTML = `<div class="nm" style="font-size:13.5px"><span class="dot r-dot" style="margin-right:7px"></span><span class="r-type"></span></div>
-      <div class="mn r-age" style="font-size:17px"></div>
-      <div style="grid-column:1/3;display:grid;grid-template-columns:minmax(0,1fr) 84px;gap:8px"><div class="k ell r-desc"></div><div class="k r-idle" style="text-align:right"></div></div>`;
+    row.style.cssText = `grid-template-columns:minmax(0,1fr) ${u(50)};grid-template-rows:auto auto;gap:${u(2)} ${u(8)};padding:${u(6)} 0`;
+    row.innerHTML = `<div class="nm sm"><span class="dot r-dot" style="margin-right:${u(7)}"></span><span class="r-type"></span></div>
+      <div class="mn r-age" style="font-size:${u(17)}"></div>
+      <div style="grid-column:1/3;display:grid;grid-template-columns:minmax(0,1fr) ${u(84)};gap:${u(8)}"><div class="k ell r-desc"></div><div class="k r-idle" style="text-align:right"></div></div>`;
     const q = (c) => row.querySelector("." + c);
     return { row, y: null, gone: false, dot: q("r-dot"), type: q("r-type"), age: q("r-age"), desc: q("r-desc"), idle: q("r-idle") };
   }
@@ -786,8 +829,8 @@
       $("sp-bars").innerHTML = "";
       ag.bars = top.map(([k]) => {
         const b = el("div", null, $("sp-bars"));
-        b.style.cssText = "display:grid;grid-template-columns:98px 1fr 28px;gap:6px;align-items:center;margin-top:4px";
-        b.innerHTML = `<span class="k ell"></span><span style="height:6px;border-radius:3px;background:var(--track);overflow:hidden"><i class="tw" style="display:block;height:100%;border-radius:3px;transform-origin:0 50%;transform:scaleX(0)"></i></span><span class="mn" style="font-size:14px"></span>`;
+        b.style.cssText = `display:grid;grid-template-columns:${u(98)} 1fr ${u(28)};gap:${u(6)};align-items:center;margin-top:${u(4)}`;
+        b.innerHTML = `<span class="k ell"></span><span style="height:${u(6)};border-radius:${u(3)};background:var(--track);overflow:hidden"><i class="tw" style="display:block;height:100%;border-radius:${u(3)};transform-origin:0 50%;transform:scaleX(0)"></i></span><span class="mn" style="font-size:${u(14)}"></span>`;
         return { name: b.children[0], bar: b.children[1].firstChild, n: num(b.children[2]), v: 0 };
       });
     }
@@ -817,10 +860,11 @@
   };
   Kiln.track("rx", (s) => s.sys.net.rx_bps, 60);
   Kiln.track("gpu", (s) => s.sys.gpu, 60);
-  const net = (() => {
-    const g = $("net-svg"), grp = svg("g", {}, g);
-    return { W: 84, H: 34, box: g, grp, area: svg("path", { fill: "url(#g-cyan-fill)" }, grp), line: svg("path", { fill: "none", style: "stroke:var(--cyan)", "stroke-width": 1.5, "stroke-linecap": "round" }, grp), T0: null };
-  })();
+  const makeNet = () => {
+    const [W, H] = BIG ? [132, 48] : [84, 34], g = sheet("net-svg", W, H), grp = svg("g", {}, g);
+    return { W, H, box: g, grp, area: svg("path", { fill: "url(#g-cyan-fill)" }, grp), line: svg("path", { fill: "none", style: "stroke:var(--cyan)", "stroke-width": 1.5, "stroke-linecap": "round" }, grp), T0: null };
+  };
+  let net = makeNet();
   function scrollSpark(o, data, t, span, max) {
     // The path lives in time coordinates (x = (time - T0) * k) and the SVG's viewBox shows its
     // last `span`, so the trace scrolls by moving the viewBox, in whole device pixels (0.5 px):
@@ -859,9 +903,9 @@
       $("cpu-cores").innerHTML = "";
       mc.cores = cores.map(() => {
         const b = el("div", null, $("cpu-cores"));
-        b.style.cssText = "width:7px;height:46px;border-radius:3px;background:var(--track);position:relative;overflow:hidden";
+        b.className = "core";
         const i = el("i", "tw", b);
-        i.style.cssText = "position:absolute;left:0;right:0;bottom:0;height:100%;border-radius:3px;background:var(--cyan);transform-origin:50% 100%;transform:scaleY(0)";
+        i.style.transform = "scaleY(0)";
         return { i, lv: null };
       });
     }
@@ -895,7 +939,7 @@
       let at = 0;
       seg.forEach((v, i) => {
         mc.mem[i] = v;
-        segEls[i].style.transform = `translateX(calc(${at.toFixed(2)}% + ${i * 1.5}px)) scaleX(${(v / 100).toFixed(4)})`;
+        segEls[i].style.transform = `translateX(calc(${at.toFixed(2)}% + ${i * (BIG ? 2 : 1.5)}px)) scaleX(${(v / 100).toFixed(4)})`;
         at += v;
       });
     }
@@ -931,10 +975,11 @@
     css($("bt-fill"), "transform", `scaleX(${bv.toFixed(4)})`);
     if (CFG.layout === "machine") machineExtra(s);
   }
-  const gpuSpark = (() => {
-    const g = $("gpu-svg"), grp = svg("g", {}, g);
-    return { W: 194, H: 52, box: g, grp, area: svg("path", { fill: "url(#g-cyan-fill)" }, grp), line: svg("path", { fill: "none", style: "stroke:var(--cyan)", "stroke-width": 1.5 }, grp), T0: null };
-  })();
+  const makeGpu = () => {
+    const [W, H] = BIG ? [189, 78] : [194, 52], g = sheet("gpu-svg", W, H), grp = svg("g", {}, g);
+    return { W, H, box: g, grp, area: svg("path", { fill: "url(#g-cyan-fill)" }, grp), line: svg("path", { fill: "none", style: "stroke:var(--cyan)", "stroke-width": 1.5 }, grp), T0: null };
+  };
+  let gpuSpark = makeGpu();
   function machineExtra(s) {
     const S = s.sys, t = s.t, gd = S.gpu_detail || {};
     mc.gpu.set(S.gpu);
@@ -951,8 +996,8 @@
       const box = $(id);
       while (box.children.length < rows.length) {
         const r = el("div", null, box);
-        r.style.cssText = "display:grid;grid-template-columns:1fr 50px;gap:2px 8px;align-items:baseline;margin-top:6px";
-        r.innerHTML = `<span class="k ell" style="color:var(--ink)"></span><span class="mn" style="font-size:15px"></span><span class="bar" style="grid-column:1/3;margin-top:0;height:4px"><i class="fill-cyan" style="transform:scaleX(0)"></i></span>`;
+        r.className = "proc";
+        r.innerHTML = `<span class="k ell" style="color:var(--ink)"></span><span class="mn"></span><span class="bar"><i class="fill-cyan" style="transform:scaleX(0)"></i></span>`;
       }
       while (box.children.length > rows.length) box.lastChild.remove();
       rows.forEach((p, i) => {
@@ -974,7 +1019,7 @@
   const GH_MIN = [0, 1, 10, 20, 50];
   const ghLevel = (n) => GH_MIN.reduce((acc, min, i) => (n >= min ? i : acc), 0);
   $("gh-legend").innerHTML = [["0", 0], ["1–9", 1], ["10–19", 2], ["20–49", 3], ["50+", 4]]
-    .map(([l, i]) => `<span style="display:inline-flex;align-items:center;gap:5px"><i class="swatch" style="background:var(--gh${i})"></i>${l}</span>`).join("");
+    .map(([l, i]) => `<span style="display:inline-flex;align-items:center;gap:${u(5)}"><i class="swatch" style="background:var(--gh${i})"></i>${l}</span>`).join("");
   const gh = { key: null, total: num($("gh-total"), { fmt: fmt.int }), active: num($("gh-active"), { fmt: fmt.int }),
     today: num($("gt-today")), week: num($("gt-week")), streak: num($("gt-streak")), rows: new Map() };
   const dOf = (ds) => new Date(ds + "T12:00:00");
@@ -997,11 +1042,11 @@
       if (!r || r.gone) {
         if (r) r.row.remove();
         const row = el("div", "ge", $("gt-list"));
-        row.innerHTML = `<div class="sub ell" style="color:var(--ink)"></div><div class="k" style="margin-top:1px"></div>`;
+        row.innerHTML = `<div class="sub ell" style="color:var(--ink)"></div><div class="k" style="margin-top:${u(1)}"></div>`;
         r = { row, y: null, gone: false, text: row.firstChild, when: row.lastChild };
         gh.rows.set(id, r);
       }
-      const ty = 7 + slot * GT_ROW;
+      const ty = px(7) + slot * GT_ROW;
       if (r.y !== ty) { r.y = ty; r.row.style.transform = `translateY(${ty}px)`; }
       let text = e.text || "";
       if (CFG.private) text = text.split(/ (?:to|in|on) /)[0].split(" ").filter((w) => !w.includes("/")).join(" ");
@@ -1011,7 +1056,13 @@
     });
     leave(gh.rows, seen, t);
   }
-  const GT_ROW = 38, GT_SLOTS = 2;
+  const GT_SLOTS = 2;
+  let GT_ROW;
+  function sizeEvents() {
+    GT_ROW = px(BIG ? 42 : 38);
+    $("gt-list").style.height = px(BIG ? 92 : 84) + "px";
+  }
+  sizeEvents();
   function calendar(G) {
     const days = G.days, best = G.best || [];
     gh.total.set(G.total_year);
@@ -1026,16 +1077,18 @@
     const key = days.length + "|" + days[0][0] + "|" + sig(days.map((d) => d[1])) + "|" + best[0];
     if (key !== gh.key) {
       gh.key = key;
-      const pl = 30, pitch = 12.15, cell = 10, top = 15, off = d0.getDay(), gw = 674;
-      const cols = Math.ceil((days.length + off) / 7);
+      const off = d0.getDay(), cols = Math.ceil((days.length + off) / 7), pl = 30, top = 15;
+      // on a monitor a column is whole pixels, as many as 54 of them leave room for
+      const pitch = BIG ? Math.floor(((561 - pl) / 54) * K) / K : 12.15, cell = BIG ? (Math.round(pitch * K) - Math.max(2, Math.round(1.6 * K))) / K : 10;
+      const gw = BIG ? pl + cols * pitch - (pitch - cell) : 674, gH = BIG ? Math.ceil(top + 7 * pitch + 17) : 117, svgEl = sheet("gh-svg", BIG ? 561 : 674, gH);
       const months = [], seen = {};
       let s2 = "";
-      ["Mon", "Wed", "Fri"].forEach((d, j) => (s2 += `<text x="${pl - 6}" y="${top + (1 + j * 2) * pitch + 8.5}" text-anchor="end" class="axis">${d}</text>`));
+      ["Mon", "Wed", "Fri"].forEach((d, j) => (s2 += `<text x="${pl - 6}" y="${top + (1 + j * 2) * pitch + (BIG ? cell / 2 + AX * 0.35 : 8.5)}" text-anchor="end" class="axis">${d}</text>`));
       days.forEach(([ds, n], i) => {
         const c = i + off, col = Math.floor(c / 7), row = c % 7, x = pl + col * pitch, y = top + row * pitch;
         const isToday = i === days.length - 1, isBest = ds === best[0];
         s2 += `<rect x="${x.toFixed(2)}" y="${y.toFixed(2)}" width="${cell}" height="${cell}" rx="2.4" style="fill:var(--gh${ghLevel(n)})${isToday ? ";stroke:var(--head);stroke-width:1.4" : ""}"/>`;
-        if (isBest) s2 += `<circle cx="${(x + cell / 2).toFixed(2)}" cy="${(y + cell / 2).toFixed(2)}" r="7.6" fill="none" style="stroke:var(--head)" stroke-width="1.5"/>`;
+        if (isBest) s2 += `<circle cx="${(x + cell / 2).toFixed(2)}" cy="${(y + cell / 2).toFixed(2)}" r="${BIG ? (cell * 0.76).toFixed(2) : 7.6}" fill="none" style="stroke:var(--head)" stroke-width="1.5"/>`;
         const mk = ds.slice(0, 7);
         if (!(mk in seen)) { seen[mk] = months.length; months.push({ label: DATE.mo.format(dOf(ds)), col, total: 0 }); }
         months[seen[mk]].total += n;
@@ -1049,23 +1102,22 @@
         s2 += `<text x="${x.toFixed(1)}" y="10" text-anchor="${a}" class="axis">${m.label}</text>`;
         s2 += `<text x="${x.toFixed(1)}" y="${(top + 7 * pitch + 13).toFixed(1)}" text-anchor="${a}" class="axis${m.total >= medT * 2 && m.total > 0 ? " hi" : ""}">${fmt.int(m.total)}</text>`;
       });
-      $("gh-svg").setAttribute("viewBox", `0 0 674 117`);
-      $("gh-svg").innerHTML = s2;
-      void cols;
+      svgEl.innerHTML = s2;
     }
   }
 
   // =====================================================================================
   // P: 14 days of output; today's bar grows live from the token counter
   // =====================================================================================
-  const fn = (() => {
-    const g = $("fn-svg"), W = 194, H = 118, pl = 26;
+  const makeDays = () => {
+    const W = BIG ? 189 : 194, H = BIG ? 172 : 118, g = sheet("fn-svg", W, H + 18), pl = 26;
     const grid = [0, 1, 2].map((i) => ({ l: svg("line", { x1: pl, x2: W, class: i ? "ln-grid" : "ln-grid0" }, g), t: svg("text", { x: pl - 5, "text-anchor": "end", class: "axis" }, g) }));
     // value labels carry a halo: today's often sits over yesterday's taller bar
     return { g, W, H, pl, grid, bars: [], labels: [], max: null, peakT: svg("text", { "text-anchor": "middle", class: "axis halo" }, g),
       todayT: svg("text", { x: W, "text-anchor": "end", class: "axis hi halo" }, g), todayL: svg("text", { x: W, y: H + 14, "text-anchor": "end", class: "axis hi" }, g),
       total: unum($("fn-total"), $("fn-total-u"), (v) => fmt.parts(v)) };
-  })();
+  };
+  let fn = makeDays();
   function fortnight(s) {
     const A = s.analytics;
     if (!A || !A.days || !A.days.length) return;
@@ -1147,7 +1199,7 @@
   ];
   const ran = new Map();
   let first = true;
-  Kiln.on((raw) => {
+  function run(raw) {
     const s = view(raw);
     period(s, first);
     first = false;
@@ -1160,6 +1212,20 @@
       }
       try { f(s); } catch (e) { console.error(f.name, e); }
     }
+  }
+  Kiln.on(run);
+  // A page that becomes a monitor's, stops being one, or changes size as one: every chart is made
+  // again for the board it now stands on and every row set down anew, from the line in hand
+  // (weather.js sees to its window). On the MacBook nothing here depends on the page's size.
+  Kiln.onSize(() => {
+    if (Kiln.size !== "monitor" && !BIG) return;
+    measure();
+    wk = makeWeek(); nd = makeNeeds(); tk = makeTokens(); fn = makeDays(); net = makeNet(); gpuSpark = makeGpu();
+    sizeSessions(); sizeAgents(); sizeEvents();
+    for (const m of [ss.rows, ssEv.rows, ag.rows, gh.rows]) { for (const r of m.values()) r.row.remove(); m.clear(); }
+    ssEv.top = gh.G = gh.key = null; ag.barKey = ""; mc.cores = []; mc.mem = [0, 0, 0];
+    ran.clear();
+    if (Kiln.state) run(Kiln.state);
   });
   // The host's menu, live: the theme follows a new appearance now (the window's scene does not:
   // it is the real sky), and a new unit re-prints the temperature at once (a null first cancels
