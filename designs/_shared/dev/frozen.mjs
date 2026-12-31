@@ -30,7 +30,12 @@ export async function open(ctx, root, design, query, lines, before) {
   await settle(page);
   return page;
 }
+// (a picture that a page draws for itself, encodes and decodes comes in real time, however still
+// the page's own clock stands: the skies swap such stills in, and may ask for the next one then)
 export async function settle(page) {
   await page.evaluate(() => document.fonts.ready.then(() => 0));
-  await page.clock.runFor(2000);
+  for (let i = 0; i < 4; i++) {
+    await page.clock.runFor(500);
+    await new Promise((r) => setTimeout(r, 150));
+  }
 }
