@@ -50,6 +50,9 @@
 .period .pulse{width:.5rem;height:.5rem}
 .ear{position:static;grid-template-columns:16.6rem minmax(0,1fr);column-gap:1.8rem;padding-right:1rem}
 .ear .hed{font-size:2.05rem}
+/* the masthead stands on the head's baseline alone, so it holds still however many rows the
+   notes take; they are set up from the same line */
+.ear .nt{align-self:end;margin-bottom:.34rem}
 .ear .nt p{font-size:.95rem;line-height:1.24}
 /* the question has two lines here */
 .ear .nt .b{white-space:normal;height:2.48em;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;text-wrap:pretty}

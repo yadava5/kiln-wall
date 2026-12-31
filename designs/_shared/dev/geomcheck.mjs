@@ -84,6 +84,9 @@ const snap = () => p.evaluate(() => {
     const seen = new Set();
     t.querySelectorAll(".chart, svg, canvas").forEach((c) => {
       if (c.tagName.toLowerCase() === "svg" && c.parentElement.closest("svg")) return;
+      // A row of a keyed list may move: lists reorder, which is the one allowed exception (rule 7).
+      // Its sparkline goes with it. So does a glyph in a headline that is set anew.
+      if (c.closest(".row, .li, .ln")) return;
       const box = c.classList.contains("chart") ? c : c.parentElement;
       if (!box || box === t || seen.has(box)) return; seen.add(box);
       const q = box.getBoundingClientRect(); if (q.width < 2 || q.height < 2) return;
